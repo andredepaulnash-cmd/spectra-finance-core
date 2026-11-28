@@ -10,6 +10,8 @@ import base64
 import json
 import os
 import shutil
+import sqlite3
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import subprocess
@@ -51,6 +53,100 @@ def _read_env(path: Path) -> dict[str, str]:
         key, value = line.split("=", 1)
         values[key.strip()] = value.strip().strip('"').strip("'")
     return values
+
+
+CONVERSATION_DB = Path.home() / ".spectra-alpha2-conversations.sqlite3"
+
+
+def _conversation_db() -> sqlite3.Connection:
+    conn = sqlite3.connect(str(CONVERSATION_DB), timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS conversations (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            conversation_id TEXT NOT NULL REFERENCES conversations(id),
+            role TEXT NOT NULL,
+            content TEXT NOT NULL,
+            timestamp REAL NOT NULL
+        )
+    """)
+    conn.commit()
+    return conn
+
+
+def _list_conversations() -> list[dict]:
+    conn = _conversation_db()
+    try:
+        rows = conn.execute(
+            "SELECT id, title, created_at, updated_at FROM conversations ORDER BY updated_at DESC"
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def _create_conversation(title: str = "New conversation") -> str:
+    import uuid
+    conv_id = str(uuid.uuid4())
+    now = time.time()
+    conn = _conversation_db()
+    try:
+        conn.execute(
+            "INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
+            (conv_id, title, now, now),
+        )
+        conn.commit()
+        return conv_id
+    finally:
+        conn.close()
+
+
+def _get_messages(conversation_id: str) -> list[dict]:
+    conn = _conversation_db()
+    try:
+        rows = conn.execute(
+            "SELECT role, content, timestamp FROM messages WHERE conversation_id = ? ORDER BY id",
+            (conversation_id,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def _add_message(conversation_id: str, role: str, content: str) -> None:
+    now = time.time()
+    conn = _conversation_db()
+    try:
+        conn.execute(
+            "INSERT INTO messages (conversation_id, role, content, timestamp) VALUES (?, ?, ?, ?)",
+            (conversation_id, role, content, now),
+        )
+        conn.execute(
+            "UPDATE conversations SET updated_at = ? WHERE id = ?",
+            (now, conversation_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _delete_conversation(conversation_id: str) -> None:
+    conn = _conversation_db()
+    try:
+        conn.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
+        conn.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def _api_health() -> dict:
@@ -243,6 +339,15 @@ class DesktopHandler(BaseHTTPRequestHandler):
             self._json(200, {"logs": recent_logs()})
         elif self.path == "/api/chat":
             self._json(405, {"error": "Use POST /api/chat"})
+        elif self.path == "/api/conversations":
+            self._json(200, {"conversations": _list_conversations()})
+        elif self.path.startswith("/api/conversations/") and self.path.endswith("/messages"):
+            parts = self.path.split("/")
+            if len(parts) == 5:
+                conv_id = parts[3]
+                self._json(200, {"messages": _get_messages(conv_id)})
+            else:
+                self._json(404, {"error": "Not found"})
         else:
             self._json(404, {"error": "Not found"})
 
@@ -252,6 +357,9 @@ class DesktopHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/chat":
             self._handle_chat()
+            return
+        if self.path == "/api/conversations":
+            self._handle_conversations()
             return
         if self.path != "/api/action":
             self._json(404, {"error": "Not found"})
@@ -280,6 +388,26 @@ class DesktopHandler(BaseHTTPRequestHandler):
         except Exception as exc:
             self._json(500, {"error": str(exc)[:1000]})
 
+    def _handle_conversations(self) -> None:
+        expected_origin = f"http://127.0.0.1:{self.server.server_port}"
+        if self.headers.get("Origin") != expected_origin:
+            self._json(403, {"error": "Cross-origin requests are not accepted"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        title = "New conversation"
+        if 0 < length <= 1024:
+            try:
+                payload = json.loads(self.rfile.read(length))
+                if isinstance(payload, dict) and isinstance(payload.get("title"), str):
+                    title = payload["title"][:80]
+            except (ValueError, json.JSONDecodeError):
+                pass
+        conv_id = _create_conversation(title)
+        self._json(200, {"id": conv_id, "title": title})
+
     def _handle_chat(self) -> None:
         expected_origin = f"http://127.0.0.1:{self.server.server_port}"
         if self.headers.get("Origin") != expected_origin:
@@ -301,8 +429,13 @@ class DesktopHandler(BaseHTTPRequestHandler):
             if not isinstance(message, str) or not message.strip():
                 self._json(400, {"error": "message is required"})
                 return
+            conv_id = payload.get("conversation_id") if isinstance(payload, dict) else None
+            if not conv_id:
+                conv_id = _create_conversation(message.strip()[:40])
+            _add_message(conv_id, "user", message.strip())
             reply = _chat_reply(message.strip())
-            self._json(200, {"reply": reply})
+            _add_message(conv_id, "assistant", reply)
+            self._json(200, {"reply": reply, "conversation_id": conv_id})
         except (ValueError, json.JSONDecodeError) as exc:
             self._json(400, {"error": str(exc)})
         except Exception as exc:

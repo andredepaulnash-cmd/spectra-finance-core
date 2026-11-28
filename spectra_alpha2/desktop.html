@@ -232,12 +232,15 @@ tr:hover td{background:#1a2535}
   <div class="hint" id="healthDetail" style="margin-top:16px">Waiting for local service health checks.</div>
  </article>
  <article class="card">
-  <div class="section" style="margin:0 0 8px"><h2>Spectra Intelligence</h2></div>
+  <div class="section" style="margin:0 0 8px"><h2>Spectra Intelligence</h2><button class="button" id="newChat" style="font-size:10px;padding:4px 8px">New conversation</button></div>
   <div style="display:flex;gap:8px;margin-bottom:8px">
+   <select id="convList" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif;min-width:180px">
+    <option value="">— select conversation —</option>
+   </select>
    <input id="chatInput" type="text" placeholder="Ask Spectra about portfolio, markets, or system status…" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif">
    <button class="button primary" id="chatSend">Send</button>
   </div>
-  <div id="chatOutput" style="height:140px;overflow:auto;white-space:pre-wrap;background:#080c12;border:1px solid var(--line);border-radius:8px;padding:10px;color:#94a3b8;font:11px/1.5 Inter,system-ui,sans-serif">Intelligence workspace ready. OpenRouter free models only. No paid fallback.</div>
+  <div id="chatOutput" style="height:180px;overflow:auto;white-space:pre-wrap;background:#080c12;border:1px solid var(--line);border-radius:8px;padding:10px;color:#94a3b8;font:11px/1.5 Inter,system-ui,sans-serif">Intelligence workspace ready. OpenRouter free models only. No paid fallback.\\nCore status: offline. Chat works independently.</div>
  </article>
 </div>
 
@@ -313,13 +316,34 @@ document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
  if(el)el.scrollIntoView({behavior:'smooth',block:'start'});
 }));
 $('logs').addEventListener('click',async()=>{try{const r=await fetch('/api/logs');const d=await r.json();$('logPanel').textContent=d.logs||'No logs available'}catch(e){notify(e.message)}});
+let currentConv=null;
+async function loadConversations(){
+ const r=await fetch('/api/conversations');const d=await r.json();
+ const sel=$('convList');sel.innerHTML='<option value="">— new conversation —</option>';
+ (d.conversations||[]).forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.title+' ('+new Date(c.updated_at*1000).toLocaleTimeString()+')';sel.appendChild(o)});
+ if(currentConv)sel.value=currentConv;
+}
+async function loadMessages(convId){
+ const r=await fetch('/api/conversations/'+convId+'/messages');const d=await r.json();
+ const out=$('chatOutput');out.textContent='';
+ (d.messages||[]).forEach(m=>{out.textContent+=(m.role==='user'?'You: ':'Spectra: ')+m.content+'\\n'});
+ out.scrollTop=out.scrollHeight;
+}
+$('convList').addEventListener('change',async()=>{
+ const v=$('convList').value;if(v){currentConv=v;await loadMessages(v)}
+ else{currentConv=null;$('chatOutput').textContent='New conversation. Type a message to start.'}
+});
+$('newChat').addEventListener('click',async()=>{
+ const r=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'New conversation'})});
+ const d=await r.json();currentConv=d.id;await loadConversations();$('convList').value=d.id;$('chatOutput').textContent='New conversation started.'});
 $('chatSend').addEventListener('click',async()=>{
  const input=$('chatInput');const msg=input.value.trim();if(!msg)return;
  const out=$('chatOutput');out.textContent+='\\nYou: '+msg+'\\n';input.value='';
- try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg})});const d=await r.json();out.textContent+='Spectra: '+(d.reply||d.error||'No response')+'\\n';out.scrollTop=out.scrollHeight}
+ try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg,conversation_id:currentConv})});const d=await r.json();if(d.conversation_id)currentConv=d.conversation_id;out.textContent+='Spectra: '+(d.reply||d.error||'No response')+'\\n';out.scrollTop=out.scrollHeight;await loadConversations()}
  catch(e){out.textContent+='Spectra: Error — '+e.message+'\\n'}
 });
 $('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')$('chatSend').click()});
+loadConversations();
 refresh();setInterval(refresh,8000);
 </script>
 </body>
