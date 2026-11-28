@@ -62,6 +62,7 @@ class PortfolioSupervisor:
         pause_new_admissions: bool = False,
         admission_pause_reason: str = "",
         reconcile_timeout_seconds: float = 5,
+        recovery_engine=None,
     ):
         if isinstance(target_positions, bool) or not isinstance(target_positions, int) or not 1 <= target_positions <= MAX_OPEN_POSITIONS:
             raise ValueError(f"target_positions must be between 1 and {MAX_OPEN_POSITIONS}")
@@ -87,6 +88,7 @@ class PortfolioSupervisor:
         if not 1 <= reconcile_timeout_seconds <= 30:
             raise ValueError("reconcile_timeout_seconds must be between 1 and 30")
         self.reconcile_timeout_seconds = float(reconcile_timeout_seconds)
+        self.recovery_engine = recovery_engine
         # Serialize autonomous and operator-triggered cycles. Without this gate,
         # concurrent scans can both observe the same free slot and over-admit.
         self._cycle_lock = asyncio.Lock()
@@ -238,6 +240,7 @@ class PortfolioSupervisor:
             "reconciliation": "success", "historical_quarantine": "active",
             "recovery_monitoring": "success", "governed_exits": "success",
             "market_data": "fresh", "discovery": "success",
+            "recovery_engine": "success" if self.recovery_engine else "not_configured",
             "admission": "blocked" if self.pause_new_admissions else "pending",
         }
         degraded: list[str] = []
@@ -273,6 +276,33 @@ class PortfolioSupervisor:
             stages["governed_exits"] = "unavailable"
             degraded.append("governed_exits: " + type(exc).__name__)
 
+        if self.recovery_engine is not None and getattr(self.recovery_engine, "policy", None) and self.recovery_engine.policy.enabled:
+            try:
+                eligible = [p for p in positions_for_exit if p["status"] == "OPEN" and not p.get("manual_review_required")]
+                blocks = 0
+                for position in eligible:
+                    asset_id = position["asset_id"]
+                    try:
+                        candidate = await self.scanner.inspect_pair(asset_id)
+                    except Exception:
+                        candidate = None
+                    if candidate is None:
+                        blocks += 1
+                        continue
+                    state = self.governor.recovery_state(position["position_id"])
+                    snapshot = self.governor.snapshot()
+                    await self.recovery_engine.run(
+                        position=position, candidate=candidate,
+                        lots=state["lots"], shards=state["shards"], steps=state["steps"],
+                        recovery_available=Decimal(snapshot["pools"]["RECOVERY"]["available"]),
+                        asset_exposure=Decimal(position.get("gross_committed") or 0))
+                if blocks:
+                    stages["recovery_engine"] = "partial"
+                    degraded.append("recovery_engine: %d asset(s) unavailable" % blocks)
+            except Exception as exc:
+                stages["recovery_engine"] = "unavailable"
+                degraded.append("recovery_engine: " + type(exc).__name__)
+
         diagnostics = getattr(getattr(self.scanner, "client", None), "market_data_diagnostics", {}) or {}
         ticker_info = diagnostics.get("tickers") or {}
         fetched_at = ticker_info.get("fetched_at")
@@ -303,6 +333,8 @@ class PortfolioSupervisor:
 
         active_after = len(self.governor.list_positions())
         critical = ("reconciliation", "recovery_monitoring", "governed_exits", "discovery")
+        if self.recovery_engine is not None and getattr(self.recovery_engine, "policy", None) and self.recovery_engine.policy.enabled:
+            critical += ("recovery_engine",)
         # A partially degraded monitoring domain is not a sufficient basis for
         # NEW exposure. Existing lifecycle work continues; admission does not.
         admission_safe = all(stages[key] in {"success", "no_candidates"} for key in critical)

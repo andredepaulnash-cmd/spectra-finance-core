@@ -1,0 +1,273 @@
+"""Governed mean-reversion recovery (DCA/VCAP/FAT/SKINNY) for Alpha 2.0.
+
+The engine plans only; CapitalGovernor authorizes and Hummingbot executes.
+Activation requires an explicit approved policy with a confirmed gross amount
+for every step. Unknown amounts remain ``None`` and produce a fail-closed block,
+never an invented ladder value.
+"""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Iterable
+
+from .policy import MAX_ACTIVE_VCAP_SHARDS_PER_ASSET, MAX_ASSET_GROSS_NOTIONAL
+
+ZERO = Decimal("0")
+
+
+@dataclass(frozen=True, slots=True)
+class RecoveryStep:
+    step_id: str
+    stage: str
+    threshold: Decimal
+    gross_notional: Decimal | None = None
+    description: str = ""
+
+    @property
+    def amount_approved(self) -> bool:
+        return self.gross_notional is not None and self.gross_notional > ZERO
+
+
+@dataclass(frozen=True, slots=True)
+class RecoveryPolicy:
+    enabled: bool
+    steps: tuple[RecoveryStep, ...]
+    outer_boundary: Decimal = Decimal("-0.24")
+    max_active_shards: int = MAX_ACTIVE_VCAP_SHARDS_PER_ASSET
+    source: str = "none"
+
+    @classmethod
+    def from_environment(cls, env: dict[str, str] | None = None) -> "RecoveryPolicy":
+        env = os.environ if env is None else env
+        enabled = str(env.get("SPECTRA_RECOVERY_ENABLED", "")).strip().lower() == "true"
+        path = str(env.get("SPECTRA_RECOVERY_POLICY_FILE", "")).strip()
+        steps = default_steps()
+        if path:
+            try:
+                payload: dict[str, Any] = json.loads(Path(path).read_text(encoding="utf-8"))
+                amounts = payload.get("amounts", {})
+                steps = tuple(
+                    RecoveryStep(step.step_id, step.stage, step.threshold,
+                                 Decimal(str(amounts[step.step_id])) if step.step_id in amounts else None,
+                                 step.description)
+                    for step in steps
+                )
+            except (OSError, json.JSONDecodeError, KeyError, ValueError):
+                # A malformed approval file must never loosen the policy.
+                steps = tuple(RecoveryStep(s.step_id, s.stage, s.threshold, None, s.description)
+                              for s in steps)
+        return cls(enabled=enabled, steps=steps, source=path or "built-in-thresholds")
+
+    def audit(self) -> dict:
+        return {
+            "enabled": self.enabled,
+            "source": self.source,
+            "outer_boundary": str(self.outer_boundary),
+            "max_active_shards_per_asset": self.max_active_shards,
+            "steps": [{
+                "step_id": step.step_id, "stage": step.stage,
+                "threshold": str(step.threshold),
+                "gross_notional": str(step.gross_notional) if step.gross_notional is not None else None,
+                "amount_approved": step.amount_approved,
+                "description": step.description,
+            } for step in self.steps],
+            "execution_ready": self.enabled and all(step.amount_approved for step in self.steps),
+        }
+
+
+def default_steps() -> tuple[RecoveryStep, ...]:
+    """Thresholds from the established strategy; unconfirmed amounts stay None."""
+    return (
+        RecoveryStep("DCA_1", "DCA", Decimal("-0.0274"), Decimal("20"), "first $20 DCA patch"),
+        RecoveryStep("DCA_2", "DCA", Decimal("-0.0444"), Decimal("20"), "second $20 DCA patch"),
+        RecoveryStep("DCA_3", "DCA", Decimal("-0.0674"), Decimal("20"), "third $20 DCA patch"),
+        RecoveryStep("VCAP_1", "VCAP", Decimal("-0.0777"), None, "VCAP entry / FAT 1 start"),
+        RecoveryStep("FAT1_2", "FAT1", Decimal("-0.0974"), None, "FAT 1 next threshold"),
+        RecoveryStep("SKINNY_1", "SKINNY", Decimal("-0.1174"), None, "SKINNY stage start"),
+        RecoveryStep("SKINNY_END", "SKINNY", Decimal("-0.1777"), None, "SKINNY stage end / FAT 2 start"),
+        RecoveryStep("FAT2_1", "FAT2", Decimal("-0.1777"), None, "FAT 2 stage"),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class RecoveryProposal:
+    step_id: str
+    stage: str
+    gross_notional: Decimal
+    drawdown: Decimal
+    reason: str
+    hybrid_option_c: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class RecoveryBlock:
+    asset_id: str
+    reason: str
+    decision: str
+
+
+def drawdown(reference_price: Decimal, current_price: Decimal) -> Decimal:
+    if reference_price <= ZERO or current_price <= ZERO:
+        raise ValueError("prices must be positive")
+    return current_price / reference_price - Decimal("1")
+
+
+def _completed(steps: Iterable[dict]) -> set[str]:
+    return {str(row.get("step_id")) for row in steps
+            if str(row.get("status", "")).upper() in {"FILLED", "ACTIVE", "RESOLVED", "RECYCLED"}}
+
+
+def fee_adjusted_average(lots: Iterable[dict]) -> tuple[Decimal, Decimal]:
+    """Return (remaining quantity, fee-inclusive cost basis) over active lots."""
+    quantity = ZERO
+    basis = ZERO
+    for lot in lots:
+        if Decimal(str(lot.get("remaining_quantity") or 0)) <= ZERO:
+            continue
+        quantity += Decimal(str(lot.get("remaining_quantity") or 0))
+        basis += Decimal(str(lot.get("remaining_cost_basis_quote") or 0))
+    return quantity, basis
+
+
+def economics_improves(lots: list[dict], current_price: Decimal, gross: Decimal,
+                       buy_fee_rate: Decimal = Decimal("0.004")) -> bool:
+    """A patch must lower the fee-inclusive average cost of the holding."""
+    quantity, basis = fee_adjusted_average(lots)
+    if quantity <= ZERO or basis <= ZERO or gross <= ZERO or current_price <= ZERO:
+        return False
+    acquired = gross / (current_price * (Decimal("1") + buy_fee_rate))
+    new_average = (basis + gross + gross * buy_fee_rate) / (quantity + acquired)
+    return new_average < basis / quantity
+
+
+def plan(position: dict, lots: list[dict], shards: list[dict], steps: list[dict],
+         current_price: Decimal | None, *, policy: RecoveryPolicy, now: float,
+         quarantined: bool = False, uncertain: bool = False, fresh_price: bool = True,
+         recovery_available: Decimal = ZERO, asset_exposure: Decimal = ZERO,
+         quarantined_exchanged: bool = False) -> RecoveryProposal | RecoveryBlock:
+    """Evaluate one position and return the next eligible governed recovery action."""
+    asset = str(position.get("asset_id") or "")
+    reference = Decimal(str(position.get("reference_price") or 0))
+    if not policy.enabled:
+        return RecoveryBlock(asset, "recovery engine disabled", "DISABLED")
+    if position.get("manual_review_required"):
+        return RecoveryBlock(asset, "manual review already required", "MANUAL_REVIEW")
+    if quarantined or uncertain:
+        return RecoveryBlock(asset, "position is quarantined or uncertain", "BLOCKED")
+    if current_price is None or current_price <= ZERO or not fresh_price:
+        return RecoveryBlock(asset, "market price unavailable or stale", "UNAVAILABLE")
+    try:
+        dd = drawdown(reference, current_price)
+    except (ValueError, ArithmeticError):
+        return RecoveryBlock(asset, "invalid reference or market price", "UNAVAILABLE")
+    if dd <= policy.outer_boundary:
+        return RecoveryBlock(asset, "outer boundary reached", "MANUAL_REVIEW")
+
+    completed = _completed(steps)
+    active_shards = sum(1 for shard in shards
+                        if str(shard.get("asset_id")) == asset
+                        and str(shard.get("status", "")).upper() in {"RESERVED", "SUBMITTED", "FILLED", "ACTIVE"})
+    next_step = None
+    for step in policy.steps:
+        if step.step_id in completed:
+            continue
+        if dd <= step.threshold:
+            next_step = step
+            break
+    if next_step is None:
+        return RecoveryBlock(asset, "no eligible threshold reached", "NONE")
+    if not next_step.amount_approved:
+        return RecoveryBlock(asset, "step gross amount not Architect-approved", "POLICY_INCOMPLETE")
+    if next_step.stage != "DCA" and active_shards >= policy.max_active_shards:
+        return RecoveryBlock(asset, "per-asset active shard limit reached", "BLOCKED")
+    if asset_exposure + next_step.gross_notional > MAX_ASSET_GROSS_NOTIONAL:
+        return RecoveryBlock(asset, "per-asset gross exposure ceiling reached", "BLOCKED")
+    if recovery_available < next_step.gross_notional:
+        return RecoveryBlock(asset, "insufficient RECOVERY pool capital", "BLOCKED")
+    if not economics_improves(lots, current_price, next_step.gross_notional):
+        return RecoveryBlock(asset, "patch does not improve fee-adjusted recovery economics", "REJECTED_ECONOMICS")
+
+    hybrid = next_step.stage in {"VCAP", "FAT1", "SKINNY", "FAT2"} and any(
+        Decimal(str(lot.get("realized_pnl_quote") or 0)) > ZERO
+        and str(lot.get("status", "")).upper() in {"RESOLVED", "RECYCLED"}
+        for lot in lots)
+    return RecoveryProposal(
+        step_id=next_step.step_id, stage=next_step.stage,
+        gross_notional=next_step.gross_notional, drawdown=dd,
+        reason=(f"{next_step.description} at {dd * 100:+.2f}%"),
+        hybrid_option_c=hybrid and not quarantined_exchanged,
+    )
+
+
+class RecoveryEngine:
+    """Plans, authorizes and submits governed recovery purchases.
+
+    The engine never authorizes capital itself; every action goes through
+    CapitalGovernor, and every fill is settled by the existing execution path.
+    """
+
+    def __init__(self, governor, execution, *, policy: RecoveryPolicy,
+                 max_slippage_fraction: Decimal = Decimal("0.005")):
+        self.governor = governor
+        self.execution = execution
+        self.policy = policy
+        self.max_slippage_fraction = max_slippage_fraction
+        self.last_decisions: list[dict] = []
+
+    def _record(self, entry: dict) -> None:
+        self.last_decisions.append(entry)
+        self.last_decisions = self.last_decisions[-50:]
+
+    async def run(self, *, position: dict, candidate, lots: list[dict],
+                  shards: list[dict], steps: list[dict],
+                  recovery_available: Decimal, asset_exposure: Decimal,
+                  quarantined: bool = False, uncertain: bool = False,
+                  fresh_price: bool = True,
+                  timeout_seconds: float = 60) -> dict:
+        from .order_builder import build_buy_market_order
+        price = Decimal(str(getattr(candidate, "last_price", 0)))
+        decision = plan(position, lots, shards, steps, price,
+                        policy=self.policy, now=__import__("time").time(),
+                        quarantined=quarantined, uncertain=uncertain,
+                        fresh_price=fresh_price,
+                        recovery_available=recovery_available,
+                        asset_exposure=asset_exposure)
+        if isinstance(decision, RecoveryBlock):
+            self._record({"asset": position.get("asset_id"), "decision": decision.decision,
+                          "reason": decision.reason})
+            return {"ok": False, "block": decision.decision, "reason": decision.reason}
+        Authorization = self.governor.reserve_addition(
+            position_id=position["position_id"], action_id=decision.step_id,
+            gross_notional=decision.gross_notional, current_price=price,
+            idempotency_key=f"recovery-{position['position_id']}-{decision.step_id}",
+            action_type=decision.stage)
+        draft = build_buy_market_order(
+            candidate, gross_quote_budget=Authorization.gross_notional,
+            max_slippage_fraction=self.max_slippage_fraction,
+            strategy_origin=str(position.get("strategy_origin", "TOP_GAINER")))
+        result = await self.execution.submit_authorized_buy(
+            self.governor, Authorization, draft.request_body,
+            timeout_seconds=timeout_seconds, shard_id=decision.step_id if decision.stage != "DCA" else None)
+        if decision.stage != "DCA":
+            shard_id = f"{position['position_id']}:{decision.step_id}"
+            try:
+                self.governor.activate_vcap_shard(shard_id)
+            except Exception:
+                # The fill is already settled; activation is retried by normal
+                # shard reconciliation and must never duplicate settlement.
+                pass
+        entry = {"asset": position.get("asset_id"), "decision": "AUTHORIZED",
+                 "step_id": decision.step_id, "stage": decision.stage,
+                 "gross": str(decision.gross_notional), "drawdown": str(decision.drawdown),
+                 "order_id": result.order_id, "status": result.status,
+                 "hybrid_option_c": decision.hybrid_option_c}
+        self._record(entry)
+        return {"ok": True, "proposal": decision, "authorization": Authorization,
+                "result": result, "entry": entry}
+
+    def audit(self) -> dict:
+        return {"policy": self.policy.audit(), "recent_decisions": list(self.last_decisions)}

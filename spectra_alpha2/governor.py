@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Mapping
 
 from .safety import PaperSafetySettings
+from .shards import ShardStatus
+from .recovery import RecoveryPolicy, drawdown
 from .policy import (
     BUY_FEE_RATE,
     SELL_FEE_RATE,
@@ -75,13 +77,15 @@ class ExitAuthorization:
 class CapitalGovernor:
     """Single-writer transactional capital and order-authorization boundary."""
 
-    def __init__(self, database_path: str | Path, *, environment: Mapping[str, str], reservation_ttl_seconds: int = 90):
+    def __init__(self, database_path: str | Path, *, environment: Mapping[str, str],
+                 reservation_ttl_seconds: int = 90, recovery_policy: RecoveryPolicy | None = None):
         if isinstance(reservation_ttl_seconds, bool) or not isinstance(reservation_ttl_seconds, int) or reservation_ttl_seconds <= 0:
             raise ValueError("reservation_ttl_seconds must be a positive integer")
         self.safety = PaperSafetySettings.from_environment(environment)
         self.safety.assert_paper_mode()
         self.database_path = str(database_path)
         self.reservation_ttl_seconds = reservation_ttl_seconds
+        self.recovery_policy = recovery_policy
         if self.database_path != ":memory:":
             Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
@@ -412,13 +416,108 @@ class CapitalGovernor:
         action_type: str,
         shard_id: str | None = None,
     ) -> CapitalAuthorization:
-        """Fail closed until the Architect-approved VCAP shard policy is configured."""
+        """Authorize an approved recovery step from the separate RECOVERY pool."""
         self._assert_paper()
-        if action_type != "VCAP":
-            raise CapitalDenied("DCA purchases are not part of the Alpha 2.0 recovery strategy")
-        raise CapitalDenied(
-            "VCAP shard selection, batch sizing, drawdown triggers, and recycling policy are not yet approved/configured"
-        )
+        from .shutdown import is_shutdown_requested
+        if is_shutdown_requested():
+            raise CapitalDenied("shutdown requested; capital reservation blocked")
+        policy = self.recovery_policy
+        if policy is None or not policy.enabled or not policy.audit()["execution_ready"]:
+            raise CapitalDenied(
+                "RECOVERY policy is not active with fully approved step amounts; no addition authorized"
+            )
+        step = next((item for item in policy.steps if item.step_id == action_id), None)
+        if step is None or not step.amount_approved:
+            raise CapitalDenied("unknown or unapproved recovery step")
+        if action_type != step.stage:
+            raise CapitalDenied("recovery action type does not match the approved step")
+        amount = self._positive(gross_notional, "gross_notional")
+        if amount != step.gross_notional:
+            raise CapitalDenied("recovery amount differs from the approved step")
+        price = self._positive(current_price, "current_price")
+        if not all((position_id, action_id, idempotency_key)):
+            raise ValueError("position_id, action_id and idempotency_key are required")
+        fee = amount * BUY_FEE_RATE
+        now = time.time()
+        reservation_id = str(uuid.uuid4())
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                if conn.execute("SELECT 1 FROM reservations WHERE idempotency_key=?", (idempotency_key,)).fetchone():
+                    raise CapitalDenied("duplicate recovery idempotency key")
+                pos = conn.execute("SELECT * FROM positions WHERE position_id=?", (position_id,)).fetchone()
+                if pos is None or pos["status"] != "OPEN":
+                    raise CapitalDenied("recovery requires an open position")
+                if pos["manual_review_required"]:
+                    raise CapitalDenied("manual-review position cannot receive recovery capital")
+                dd = drawdown(Decimal(pos["reference_price"]), price)
+                if dd <= policy.outer_boundary:
+                    raise CapitalDenied("outer boundary reached; no automatic recovery")
+                if dd > step.threshold:
+                    raise CapitalDenied("drawdown has not reached the approved recovery threshold")
+                completed = {row["step_id"] for row in conn.execute(
+                    "SELECT step_id FROM position_steps WHERE position_id=? AND status IN ('FILLED','ACTIVE','RESOLVED','RECYCLED')",
+                    (position_id,))}
+                approved_sequence = [item.step_id for item in policy.steps]
+                for earlier in approved_sequence[:approved_sequence.index(step.step_id)]:
+                    if earlier not in completed:
+                        raise CapitalDenied("earlier recovery step is not completed")
+                if step.step_id in completed:
+                    raise CapitalDenied("recovery step already completed")
+                if step.stage != "DCA":
+                    occupied = conn.execute(
+                        "SELECT COUNT(*) AS n FROM vcap_shards WHERE asset_id=? AND status IN ('RESERVED','SUBMITTED','FILLED','ACTIVE')",
+                        (pos["asset_id"],)).fetchone()["n"]
+                    if occupied >= policy.max_active_shards:
+                        raise CapitalDenied("per-asset active shard limit reached")
+                validate_asset_exposure(
+                    self._asset_outstanding_gross(conn, pos["asset_id"]), amount)
+                if self._available_pool(conn, CapitalPool.RECOVERY) < amount + fee:
+                    raise CapitalDenied("recovery pool has insufficient available capital")
+                conn.execute(
+                    """INSERT INTO reservations
+                    (reservation_id,idempotency_key,position_id,asset_id,strategy_origin,action_id,pool_id,
+                     gross_notional,fee_reserve,status,expires_at,created_at,updated_at)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (reservation_id,idempotency_key,position_id,pos["asset_id"],pos["strategy_origin"],
+                     step.step_id,CapitalPool.RECOVERY.value,str(amount),str(fee),
+                     ReservationStatus.RESERVED.value,now+self.reservation_ttl_seconds,now,now),
+                )
+                lot_id=f"{position_id}:{step.step_id}"
+                conn.execute(
+                    """INSERT INTO position_lots
+                    (lot_id,position_id,asset_id,action_id,pool_id,reservation_id,status,created_at,updated_at)
+                    VALUES(?,?,?,?,?,?,?,?,?)""",
+                    (lot_id,position_id,pos["asset_id"],step.step_id,CapitalPool.RECOVERY.value,
+                     reservation_id,"RESERVED",now,now),
+                )
+                conn.execute(
+                    """INSERT INTO position_steps(position_id,step_id,action_type,status,reservation_id,drawdown,updated_at)
+                    VALUES(?,?,?,?,?,?,?)""",
+                    (position_id,step.step_id,step.stage,"RESERVED",reservation_id,str(dd),now),
+                )
+                if step.stage != "DCA":
+                    conn.execute(
+                        """INSERT INTO vcap_shards(shard_id,position_id,asset_id,step_id,status,reservation_id,created_at,updated_at)
+                        VALUES(?,?,?,?,?,?,?,?)""",
+                        (shard_id or lot_id,position_id,pos["asset_id"],step.step_id,
+                         ShardStatus.RESERVED.value,reservation_id,now,now),
+                    )
+                conn.execute(
+                    "UPDATE pools SET reserved=? WHERE pool_id=?",
+                    (str(Decimal(conn.execute("SELECT reserved FROM pools WHERE pool_id=?", (CapitalPool.RECOVERY.value,)).fetchone()["reserved"]) + amount + fee),
+                     CapitalPool.RECOVERY.value),
+                )
+                self._event(conn,"RECOVERY_RESERVED",reservation_id,{
+                    "asset_id":pos["asset_id"],"step_id":step.step_id,"stage":step.stage,
+                    "gross_notional":str(amount),"fee_reserve":str(fee),"drawdown":str(dd)})
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+        return CapitalAuthorization(reservation_id,idempotency_key,position_id,pos["asset_id"],
+                                    step.step_id,CapitalPool.RECOVERY,amount,fee)
+
     def consume_authorization(
         self, authorization_id: str, *, idempotency_key: str, connector: str
     ) -> CapitalAuthorization:
@@ -1122,6 +1221,18 @@ class CapitalGovernor:
             except Exception:
                 conn.rollback()
                 raise
+
+    def recovery_state(self, position_id: str) -> dict:
+        """Read-only fragment/step state used by the recovery planner."""
+        self._assert_paper()
+        with self._connect() as conn:
+            lots=[dict(row) for row in conn.execute(
+                "SELECT * FROM position_lots WHERE position_id=? ORDER BY lot_id", (position_id,))]
+            shards=[dict(row) for row in conn.execute(
+                "SELECT * FROM vcap_shards WHERE position_id=? ORDER BY shard_id", (position_id,))]
+            steps=[dict(row) for row in conn.execute(
+                "SELECT * FROM position_steps WHERE position_id=? ORDER BY step_id", (position_id,))]
+        return {"lots":lots,"shards":shards,"steps":steps}
 
     def snapshot(self) -> dict:
         self._assert_paper()

@@ -13,9 +13,9 @@ import threading
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QLockFile, Qt, QUrl
+from PyQt6.QtCore import QEvent, QLockFile, Qt, QUrl
 from PyQt6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import QApplication, QLabel, QSplashScreen, QWidget
+from PyQt6.QtWidgets import QApplication, QLabel, QSplashScreen, QVBoxLayout, QWidget
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 
 HERE = Path(__file__).resolve().parent
@@ -160,6 +160,34 @@ def _make_splash_pixmap() -> QPixmap:
     return pixmap
 
 
+class SpectraWindow(QWidget):
+    """Root window that fills its layout and supports true fullscreen."""
+
+    def __init__(self):
+        super().__init__()
+        self._normal_geometry = None
+        self.setWindowTitle("Spectra Finance Alpha 2.0 — Where Intelligence Commands Capital")
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_F11:
+            if self.isFullScreen():
+                self.showNormal()
+                if self._normal_geometry is not None:
+                    self.setGeometry(self._normal_geometry)
+            else:
+                self._normal_geometry = self.geometry()
+                self.showFullScreen()
+            event.accept()
+            return
+        if event.key() == Qt.Key.Key_Escape and self.isFullScreen():
+            self.showNormal()
+            if self._normal_geometry is not None:
+                self.setGeometry(self._normal_geometry)
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+
 def _make_splash() -> QSplashScreen:
     pixmap = _make_splash_pixmap()
     splash = QSplashScreen(pixmap, Qt.WindowType.WindowStaysOnTopHint)
@@ -249,13 +277,17 @@ def main(argv=None) -> int:
         msg.exec()
         _mark_first_run_complete()
 
-    window = QWidget()
-    window.setWindowTitle("Spectra Finance Alpha 2.0 — Where Intelligence Commands Capital")
+    window = SpectraWindow()
     window.setWindowIcon(_load_icon())
     window.resize(1280, 820)
     view = QWebEngineView(window)
     view.setUrl(QUrl(f"http://127.0.0.1:{DASHBOARD_PORT}/"))
-    view.setGeometry(0, 0, 1280, 820)
+    # A layout, not a fixed geometry, lets the web view follow maximize and
+    # fullscreen state changes across display sizes and scaling factors.
+    layout = QVBoxLayout(window)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(0)
+    layout.addWidget(view)
     window.show()
 
     splash.finish(window)

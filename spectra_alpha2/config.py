@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .policy import INITIAL_TARGET_POSITIONS, MAX_NEW_POSITIONS_PER_CYCLE, MAX_OPEN_POSITIONS
 from .safety import PaperSafetySettings
+from .recovery import RecoveryPolicy
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,6 +25,7 @@ class Alpha2Config:
     max_spread_fraction: Decimal
     max_slippage_fraction: Decimal
     order_timeout_seconds: float
+    recovery_policy: RecoveryPolicy
     pause_new_admissions: bool
     admission_pause_reason: str
     reconcile_timeout_seconds: float
@@ -97,6 +99,7 @@ class Alpha2Config:
             max_spread_fraction=max_spread,
             max_slippage_fraction=max_slippage,
             order_timeout_seconds=timeout,
+            recovery_policy=RecoveryPolicy.from_environment(env),
             pause_new_admissions=pause_new_admissions,
             admission_pause_reason=pause_reason,
             reconcile_timeout_seconds=reconcile_timeout,
