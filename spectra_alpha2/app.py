@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import os
+import signal
 from dataclasses import asdict
 from decimal import Decimal
 
@@ -78,8 +79,31 @@ async def _run_forever() -> int:
         config.target_positions,
         enabled == "true",
     )
+
+    shutdown_event = asyncio.Event()
+    shutdown_requested = False
+
+    def _request_shutdown(signum, frame):
+        nonlocal shutdown_requested
+        if shutdown_requested:
+            LOGGER.warning("shutdown already requested; ignoring repeated signal %s", signum)
+            return
+        shutdown_requested = True
+        LOGGER.info("shutdown signal received (%s); stopping after current cycle", signum)
+        try:
+            loop = asyncio.get_event_loop()
+            loop.call_soon_threadsafe(shutdown_event.set)
+        except RuntimeError:
+            pass
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            signal.signal(sig, _request_shutdown)
+        except (OSError, ValueError):
+            pass
+
     try:
-        while True:
+        while not shutdown_event.is_set():
             if enabled == "true":
                 try:
                     report=await supervisor.run_once()
@@ -88,10 +112,27 @@ async def _run_forever() -> int:
                     # An uncertain order leaves its reservation in place. Reconciliation runs
                     # again next cycle; the supervisor cannot admit beyond reserved capital.
                     LOGGER.exception("paper cycle halted; no unverified order will be retried")
-            await asyncio.sleep(config.scan_interval_seconds)
+            if shutdown_event.is_set():
+                break
+            try:
+                await asyncio.wait_for(
+                    shutdown_event.wait(),
+                    timeout=config.scan_interval_seconds,
+                )
+            except asyncio.TimeoutError:
+                pass
     finally:
-        await execution.close()
-        await data_client.close()
+        LOGGER.info("shutting down Spectra Finance Alpha 2.0 paper loop")
+        try:
+            await asyncio.wait_for(execution.close(), timeout=5)
+        except (asyncio.TimeoutError, Exception) as exc:
+            LOGGER.warning("execution client close timed out or failed: %s", type(exc).__name__)
+        try:
+            await asyncio.wait_for(data_client.close(), timeout=5)
+        except (asyncio.TimeoutError, Exception) as exc:
+            LOGGER.warning("data client close timed out or failed: %s", type(exc).__name__)
+        LOGGER.info("shutdown complete")
+    return 0
 
 
 async def _doctor() -> int:
