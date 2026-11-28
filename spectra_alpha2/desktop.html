@@ -22,9 +22,9 @@ main{max-width:1240px;margin:0 auto;padding:28px 24px 48px}.top{display:flex;ali
 </header>
 <section class="safety"><div><strong>Paper trading only</strong><br><span>Kraken public market data · simulated execution · no exchange credentials</span></div><span class="pill good">LIVE EXECUTION DISABLED</span></section>
 <div class="grid">
- <article class="card"><div class="metric-label">Simulated portfolio</div><div class="metric">$25,000</div><div class="hint">Total virtual equity</div></article>
- <article class="card"><div class="metric-label">Initial-entry pool</div><div class="metric" id="initialAvailable">$6,250</div><div class="hint" id="initialHint">Available of $6,250</div></article>
- <article class="card"><div class="metric-label">VCAP recovery pool</div><div class="metric" id="recoveryAvailable">$18,750</div><div class="hint" id="recoveryHint">Available of $18,750</div></article>
+ <article class="card"><div class="metric-label">Configured paper equity</div><div class="metric">$25,000</div><div class="hint">Simulated account base (not verified balance)</div></article>
+ <article class="card"><div class="metric-label">Initial-entry pool</div><div class="metric" id="initialAvailable">$6,250</div><div class="hint" id="initialHint">Configured allocation</div></article>
+ <article class="card"><div class="metric-label">VCAP recovery pool</div><div class="metric" id="recoveryAvailable">$18,750</div><div class="hint" id="recoveryHint">Configured allocation</div></article>
  <article class="card"><div class="metric-label">Realized P&amp;L</div><div class="metric" id="realized">$0.00</div><div class="hint">Confirmed and reconciled only</div></article>
 </div>
 <div class="section"><h2>Engine controls</h2><div class="actions">
@@ -85,7 +85,8 @@ const money=value=>{const n=Number(value??0);return Number.isFinite(n)?n.toLocal
 const text=value=>value===undefined||value===null?'—':String(value);
 const esc=value=>text(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 function notify(message){const t=$('toast');t.textContent=message;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),4200)}
-function poolValue(p,key){return p&&p[key]!==undefined?p[key]:0}
+function poolValue(p,key){return (p&&p[key]!==undefined)?p[key]:null}
+function unavailable(){return 'Unavailable'}
 function renderStatus(data){
  const api=data.api||{},core=data.core||{},portfolio=core.portfolio||{},pools=portfolio.pools||{},initial=pools.INITIAL||{},recovery=pools.RECOVERY||{};
  const healthy=!!(api.online&&api.paper_flags_valid&&data.core_online&&data.paper_only);
@@ -95,27 +96,29 @@ function renderStatus(data){
  $('apiStatus').className='pill '+(api.online&&api.paper_flags_valid?'good':'bad');
  $('coreStatus').textContent=data.core_online?'Online':'Unavailable';
  $('coreStatus').className='pill '+(data.core_online?'good':'bad');
- $('healthDetail').textContent=data.core_error||(!api.online?String(api.detail||'API unavailable'):(!api.paper_flags_valid?'Paper safety flags are inconsistent':'All local safety checks passed.'));
- $('initialAvailable').textContent=money(poolValue(initial,'available'));
- $('initialHint').textContent='Available of '+money(poolValue(initial,'budget'));
- $('recoveryAvailable').textContent=money(poolValue(recovery,'available'));
- $('recoveryHint').textContent='Available of '+money(poolValue(recovery,'budget'));
- $('realized').textContent=money(portfolio.realized_pnl_quote);
- $('positions').textContent=text(portfolio.open_positions);
- $('shards').textContent=text(portfolio.active_vcap_shards);
- $('manualReview').textContent=text(portfolio.manual_review_positions);
- $('lots').textContent=text(portfolio.open_lots);
- $('initialBudget').textContent=money(poolValue(initial,'budget'));
- $('initialReserved').textContent=money(poolValue(initial,'reserved'));
- $('initialSpent').textContent=money(poolValue(initial,'spent'));
- $('initialFree').textContent=money(poolValue(initial,'available'));
- $('recoveryBudget').textContent=money(poolValue(recovery,'budget'));
- $('recoveryReserved').textContent=money(poolValue(recovery,'reserved'));
- $('recoverySpent').textContent=money(poolValue(recovery,'spent'));
- $('recoveryFree').textContent=money(poolValue(recovery,'available'));
+ $('healthDetail').textContent=data.core_online?'All local safety checks passed.':(data.core_error?'Core is stopped or unavailable. Ledger values shown as Unavailable.':'Core container is not running.');
+ const offline=!data.core_online;
+ const na=offline?'Unavailable':'—';
+ $('initialAvailable').textContent=offline?na:money(poolValue(initial,'available'));
+ $('initialHint').textContent=offline?'Core offline':('Available of '+money(poolValue(initial,'budget')));
+ $('recoveryAvailable').textContent=offline?na:money(poolValue(recovery,'available'));
+ $('recoveryHint').textContent=offline?'Core offline':('Available of '+money(poolValue(recovery,'budget')));
+ $('realized').textContent=offline?na:money(portfolio.realized_pnl_quote);
+ $('positions').textContent=offline?na:text(portfolio.open_positions);
+ $('shards').textContent=offline?na:text(portfolio.active_vcap_shards);
+ $('manualReview').textContent=offline?na:text(portfolio.manual_review_positions);
+ $('lots').textContent=offline?na:text(portfolio.open_lots);
+ $('initialBudget').textContent=offline?'$6,250 configured':money(poolValue(initial,'budget'));
+ $('initialReserved').textContent=offline?na:money(poolValue(initial,'reserved'));
+ $('initialSpent').textContent=offline?na:money(poolValue(initial,'spent'));
+ $('initialFree').textContent=offline?na:money(poolValue(initial,'available'));
+ $('recoveryBudget').textContent=offline?'$18,750 configured':money(poolValue(recovery,'budget'));
+ $('recoveryReserved').textContent=offline?na:money(poolValue(recovery,'reserved'));
+ $('recoverySpent').textContent=offline?na:money(poolValue(recovery,'spent'));
+ $('recoveryFree').textContent=offline?na:money(poolValue(recovery,'available'));
  const positions=Array.isArray(core.positions)?core.positions:[];
  $('positionCount').textContent=positions.length+' ledger records';
- $('positionRows').innerHTML=positions.length?positions.slice(0,30).map(p=>'<tr><td>'+esc(p.asset_id)+'</td><td>'+esc(p.position_id)+'</td><td>'+esc(p.status)+'</td><td>'+esc(p.reference_price)+'</td><td>'+money(p.gross_committed)+'</td><td>'+(p.manual_review_required?'<span class="pill bad">Required</span>':'<span class="pill">No</span>')+'</td></tr>').join(''):'<tr><td colspan="6">No positions have been opened yet.</td></tr>';
+ $('positionRows').innerHTML=offline?'<tr><td colspan="6">Core is stopped. Position data unavailable.</td></tr>':(positions.length?positions.slice(0,30).map(p=>'<tr><td>'+esc(p.asset_id)+'</td><td>'+esc(p.position_id)+'</td><td>'+esc(p.status)+'</td><td>'+esc(p.reference_price)+'</td><td>'+money(p.gross_committed)+'</td><td>'+(p.manual_review_required?'<span class="pill bad">Required</span>':'<span class="pill">No</span>')+'</td></tr>').join(''):'<tr><td colspan="6">No positions have been opened yet.</td></tr>');
 }
 async function refresh(){
  $('refresh').disabled=true;
