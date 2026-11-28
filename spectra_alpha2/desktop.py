@@ -278,11 +278,20 @@ def _ledger_snapshot() -> dict:
                         for row in connection.execute("SELECT * FROM reservations")}
         exceptions = [dict(row) for row in connection.execute(
             "SELECT event_type,entity_id,payload,occurred_at FROM events "
-            "WHERE event_type IN ('RESERVATION_RELEASED','FILL_SETTLED','ORDER_ID_BOUND','AUTHORIZATION_CONSUMED') "
+            "WHERE event_type IN ('RESERVATION_RELEASED','FILL_SETTLED','ORDER_ID_BOUND',"
+            "'AUTHORIZATION_CONSUMED','RECOVERY_RESERVED','VCAP_SHARD_ACTIVATED',"
+            "'VCAP_SHARD_RECYCLED','POSITION_FLAGGED_MANUAL_REVIEW') "
             "ORDER BY occurred_at DESC LIMIT 500")]
+        has_steps = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='position_steps'").fetchone()
+        has_shards = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='vcap_shards'").fetchone()
+        steps = [dict(row) for row in connection.execute("SELECT * FROM position_steps")] if has_steps else []
+        shards = [dict(row) for row in connection.execute("SELECT * FROM vcap_shards")] if has_shards else []
     finally:
         connection.close()
-    value = {"lots": lots, "positions": positions, "reservations": reservations, "events": exceptions}
+    value = {"lots": lots, "positions": positions, "reservations": reservations,
+             "events": exceptions, "steps": steps, "shards": shards}
     LEDGER_CACHE["value"] = value
     LEDGER_CACHE["at"] = now
     return value
@@ -345,7 +354,8 @@ def portfolio_payload() -> dict:
         ledger = _ledger_snapshot()
     except (OSError, sqlite3.Error, RuntimeError, subprocess.SubprocessError) as exc:
         errors.append("Core ledger unavailable: " + str(exc)[:200])
-        ledger = {"lots": [], "positions": {}, "reservations": {}, "events": []}
+        ledger = {"lots": [], "positions": {}, "reservations": {}, "events": [],
+                  "steps": [], "shards": []}
     try:
         tickers = _market_tickers()
     except (OSError, ValueError, urllib.error.URLError) as exc:
@@ -363,6 +373,30 @@ def portfolio_payload() -> dict:
             reservation["uncertain"] = True
     rows = portfolio.build_rows(
         ledger["lots"], ledger["positions"], ledger["reservations"], tickers)
+    steps_by_position: dict[str, list[dict]] = {}
+    for step in ledger.get("steps", []):
+        steps_by_position.setdefault(str(step.get("position_id")), []).append(step)
+    shards_by_position: dict[str, list[dict]] = {}
+    for shard in ledger.get("shards", []):
+        shards_by_position.setdefault(str(shard.get("position_id")), []).append(shard)
+    for row in rows:
+        step_rows = steps_by_position.get(row["position_id"], [])
+        shard_rows = shards_by_position.get(row["position_id"], [])
+        completed_dca = sorted(step["step_id"] for step in step_rows
+                               if step["stage"] == "DCA" and str(step["status"]).upper()
+                               in {"FILLED", "ACTIVE", "RESOLVED", "RECYCLED"})
+        completed_vcap = sorted(step["step_id"] for step in step_rows
+                                if step["stage"] != "DCA" and str(step["status"]).upper()
+                                in {"FILLED", "ACTIVE", "RESOLVED", "RECYCLED"})
+        active_stage = next((str(step["stage"]) for step in reversed(step_rows)
+                             if str(step["status"]).upper() in {"RESERVED", "SUBMITTED", "FILLED", "ACTIVE"}), None)
+        row["dca_steps_completed"] = completed_dca
+        row["vcap_steps_completed"] = completed_vcap
+        row["vcap_stage"] = active_stage or "none"
+        row["active_shards"] = len([s for s in shard_rows
+                                    if str(s["status"]).upper() in {"RESERVED", "SUBMITTED", "FILLED", "ACTIVE"}])
+        row["governor_reason"] = ("authorized" if any(step["step_id"] in completed_dca + completed_vcap
+                                  for step in step_rows) else "no active recovery proposal")
     summary = portfolio.summarize(rows)
     return {
         "rows": [{k: v for k, v in row.items() if not k.startswith("_")} for row in rows],

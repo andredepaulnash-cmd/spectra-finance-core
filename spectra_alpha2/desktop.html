@@ -612,7 +612,9 @@ document.querySelectorAll('.nav-item').forEach(n=>n.addEventListener('click',()=
 }));
 window.addEventListener('popstate',()=>showView(location.hash.slice(1)));
 showView(location.hash.slice(1));
+let currentStatus={};
 function renderStatus(data){
+ currentStatus=data;
  const api=data.api||{},core=data.core||{},portfolio=core.portfolio||{},pools=portfolio.pools||{},initial=pools.INITIAL||{},recovery=pools.RECOVERY||{};
  const offline=!data.core_online;
  setText('apiStatus', api.online&&api.paper_flags_valid?'Online · paper':'Unavailable');
@@ -791,19 +793,39 @@ function renderPortfolioTable(){
  }).join(''));
  setHTML('lotRows',rows.map(r=>'<tr><td>'+esc(r.lot_id)+'</td><td>'+esc(r.asset)+'</td><td>'+esc(STATE_LABEL[r.state]||r.state)+'</td><td>'+esc(r.quantity)+'</td><td>—</td><td>'+esc(r.cost_basis)+'</td></tr>').join(''));
 }
+const fmtUSD2=v=>{const n=Number(v);return Number.isFinite(n)?'$'+n.toFixed(2):'—'};
+const fmtPct2=v=>{const n=Number(v);return Number.isFinite(n)?(n*100).toFixed(2)+'%':'—'};
+const fmtQty=v=>{const n=Number(v);if(!Number.isFinite(n))return '—';const a=Math.abs(n);return a>=1000?n.toFixed(2):a>=1?n.toFixed(6):n.toFixed(8)};
+
 function showPositionDetail(lotId){
  const r=portfolioRows.find(x=>x.lot_id===lotId);if(!r)return;
  const evs=portfolioEvents.filter(e=>e.entity_id===lotId||e.entity_id===r.position_id||e.entity_id===r.lot_id).slice(0,12);
  const calc=r.numeric.net===null?'Unavailable — no fresh price for this exact pair.':
   'Market value ('+r.quantity+' × '+r.market_price+') − confirmed cost basis '+r.cost_basis+' = '+r.unrealized_net+' ('+r.pnl_percent+').';
+ const rec=(currentStatus.core&&currentStatus.core.recovery&&currentStatus.core.recovery.steps)||[];
+ const completedDca=new Set(r.dca_steps_completed||[]);
+ const nextDca=rec.find(s=>s.stage==='DCA'&&!completedDca.has(s.step_id));
+ const ddText=r.numeric&&r.numeric.drawdown!==null&&r.numeric.drawdown!==undefined?fmtPct2(r.numeric.drawdown):'—';
+ const ceilingRaw=(currentStatus.core&&currentStatus.core.recovery&&currentStatus.core.recovery.exposure_ceiling)||{};
+ const ceiling=Number(ceilingRaw.operative_ceiling);
+ const remaining=(Number.isFinite(ceiling)&&r.numeric&&r.numeric.basis!==undefined)?fmtUSD2(ceiling-Number(r.numeric.basis)):'—';
  setHTML('positionDetail','<div class="grid"><div><div class="pool"><span class="pool-label">Asset</span><b>'+esc(r.asset)+'</b></div>'+
   '<div class="pool"><span class="pool-label">State</span><b>'+esc(STATE_LABEL[r.state]||r.state)+'</b></div>'+
   '<div class="pool"><span class="pool-label">Position ID</span><b>'+esc(r.position_id)+'</b></div>'+
-  '<div class="pool"><span class="pool-label">Strategy origin</span><b>'+esc(r.strategy_origin)+'</b></div></div>'+
-  '<div><div class="pool"><span class="pool-label">Confirmed quantity</span><b>'+esc(r.quantity)+'</b></div>'+
-  '<div class="pool"><span class="pool-label">Average entry (executed)</span><b>'+esc(r.average_entry)+'</b></div>'+
-  '<div class="pool"><span class="pool-label">Cost basis incl. entry fee</span><b>'+esc(r.cost_basis)+'</b></div>'+
-  '<div class="pool"><span class="pool-label">Entry / exit fees</span><b>'+esc(r.buy_fee)+' / '+esc(r.sell_fee)+'</b></div></div></div>'+
+  '<div class="pool"><span class="pool-label">Strategy origin</span><b>'+esc(r.strategy_origin)+'</b></div>'+
+  '<div class="pool"><span class="pool-label">Current drawdown</span><b>'+ddText+'</b></div></div>'+
+  '<div><div class="pool"><span class="pool-label">Confirmed quantity</span><b>'+fmtQty(r.numeric&&r.numeric.quantity)+'</b></div>'+
+  '<div class="pool"><span class="pool-label">Average entry (executed)</span><b>'+fmtQty(r.numeric&&r.numeric.price)+'</b></div>'+
+  '<div class="pool"><span class="pool-label">Cost basis incl. entry fee</span><b>'+fmtUSD2(r.numeric&&r.numeric.basis)+'</b></div>'+
+  '<div class="pool"><span class="pool-label">Entry / exit fees</span><b>'+fmtUSD2(r.buy_fee)+' / '+fmtUSD2(r.sell_fee)+'</b></div>'+
+  '<div class="pool"><span class="pool-label">Gross committed</span><b>'+fmtUSD2(r.numeric&&r.numeric.basis)+'</b></div></div>'+
+  '<div><div class="pool"><span class="pool-label">Next DCA threshold / amount</span><b>'+(nextDca?esc(nextDca.threshold)+' / '+fmtUSD2(nextDca.gross_notional):'—')+'</b></div>'+
+  '<div class="pool"><span class="pool-label">DCA steps completed</span><b>'+esc((r.dca_steps_completed||[]).join(', ')||'none')+'</b></div>'+
+  '<div class="pool"><span class="pool-label">VCAP eligibility / stage</span><b>'+esc(r.vcap_stage||'none')+'</b></div>'+
+  '<div class="pool"><span class="pool-label">VCAP steps completed</span><b>'+esc((r.vcap_steps_completed||[]).join(', ')||'none')+'</b></div></div>'+
+  '<div><div class="pool"><span class="pool-label">Active recapping shards</span><b>'+esc(r.active_shards||0)+' / 2</b></div>'+
+  '<div class="pool"><span class="pool-label">Remaining authorized capacity</span><b>'+remaining+'</b></div>'+
+  '<div class="pool"><span class="pool-label">Governor decision</span><b>'+esc(r.governor_reason||'—')+'</b></div></div></div>'+
   '<div class="hint" style="margin-top:12px">'+esc(calc)+'</div>'+
   '<div class="hint" style="margin-top:8px">Recent ledger events: '+(evs.length?evs.map(e=>esc(e.event_type)+' @'+new Date(e.occurred_at*1000).toLocaleTimeString()).join(' · '):'none in recent window')+'</div>');
 }

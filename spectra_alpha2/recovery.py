@@ -14,7 +14,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterable
 
-from .policy import MAX_ACTIVE_VCAP_SHARDS_PER_ASSET, MAX_ASSET_GROSS_NOTIONAL
+from .policy import (MAX_ACTIVE_VCAP_SHARDS_PER_ASSET, MAX_ASSET_GROSS_NOTIONAL,
+                     INITIAL_ENTRY_NOTIONAL, BUY_FEE_RATE)
 
 ZERO = Decimal("0")
 
@@ -62,6 +63,11 @@ class RecoveryPolicy:
                               for s in steps)
         return cls(enabled=enabled, steps=steps, source=path or "built-in-thresholds")
 
+    def ready_for(self, stage: str) -> bool:
+        needed = [step for step in self.steps
+                  if (step.stage == "DCA") == (stage == "DCA")]
+        return self.enabled and bool(needed) and all(step.amount_approved for step in needed)
+
     def audit(self) -> dict:
         return {
             "enabled": self.enabled,
@@ -76,21 +82,57 @@ class RecoveryPolicy:
                 "description": step.description,
             } for step in self.steps],
             "execution_ready": self.enabled and all(step.amount_approved for step in self.steps),
+            "dca_ready": self.ready_for("DCA"),
+            "vcap_ready": self.ready_for("VCAP"),
+            "capital_pools": {step.step_id: pool_for_stage(step.stage) for step in self.steps},
+            "exposure_ceiling": combined_exposure_ceiling(self),
         }
 
 
 def default_steps() -> tuple[RecoveryStep, ...]:
     """Thresholds from the established strategy; unconfirmed amounts stay None."""
     return (
-        RecoveryStep("DCA_1", "DCA", Decimal("-0.0274"), Decimal("20"), "first $20 DCA patch"),
-        RecoveryStep("DCA_2", "DCA", Decimal("-0.0444"), Decimal("20"), "second $20 DCA patch"),
-        RecoveryStep("DCA_3", "DCA", Decimal("-0.0674"), Decimal("20"), "third $20 DCA patch"),
+        RecoveryStep("DCA_1", "DCA", Decimal("-0.0177"), Decimal("30"), "first $30 DCA patch (doubling ladder)"),
+        RecoveryStep("DCA_2", "DCA", Decimal("-0.0277"), Decimal("60"), "second $60 DCA patch"),
+        RecoveryStep("DCA_3", "DCA", Decimal("-0.0477"), Decimal("120"), "third $120 DCA patch"),
+        RecoveryStep("DCA_4", "DCA", Decimal("-0.0677"), Decimal("240"), "fourth $240 DCA patch"),
         RecoveryStep("VCAP_1", "VCAP", Decimal("-0.0777"), None, "VCAP entry / FAT 1 start"),
         RecoveryStep("FAT1_2", "FAT1", Decimal("-0.0974"), None, "FAT 1 next threshold"),
         RecoveryStep("SKINNY_1", "SKINNY", Decimal("-0.1174"), None, "SKINNY stage start"),
         RecoveryStep("SKINNY_END", "SKINNY", Decimal("-0.1777"), None, "SKINNY stage end / FAT 2 start"),
         RecoveryStep("FAT2_1", "FAT2", Decimal("-0.1777"), None, "FAT 2 stage"),
     )
+
+
+def pool_for_stage(stage: str) -> str:
+    """DCA is INITIAL-pool PRESS; VCAP-family recoveries use the RECOVERY pool."""
+    return "INITIAL" if stage == "DCA" else "RECOVERY"
+
+
+def combined_exposure_ceiling(policy: RecoveryPolicy) -> dict:
+    """Derive the per-asset authorization ceiling from approved amounts only.
+
+    The provisional $1,400 figure is reported only when the $920 VCAP schedule
+    has been verified and approved. Unverified amounts never enter the ceiling.
+    """
+    dca_gross = sum((step.gross_notional for step in policy.steps
+                     if step.stage == "DCA" and step.gross_notional), ZERO)
+    vcap_gross = sum((step.gross_notional for step in policy.steps
+                      if step.stage != "DCA" and step.gross_notional), ZERO)
+    vcap_approved = all(step.amount_approved for step in policy.steps if step.stage != "DCA")
+    approved_gross = INITIAL_ENTRY_NOTIONAL + dca_gross + vcap_gross
+    approved_fees = approved_gross * BUY_FEE_RATE
+    return {
+        "initial_gross": str(INITIAL_ENTRY_NOTIONAL),
+        "dca_gross": str(dca_gross),
+        "vcap_gross_verified": str(vcap_gross),
+        "vcap_amounts_complete": vcap_approved,
+        "approved_gross_total": str(approved_gross),
+        "fee_reserve_total": str(approved_fees),
+        "derived_ceiling": str(approved_gross + approved_fees) if vcap_approved else None,
+        "operative_ceiling": str(approved_gross + approved_fees) if vcap_approved else str(MAX_ASSET_GROSS_NOTIONAL),
+        "provisional_1400_verified": vcap_approved and approved_gross == Decimal("1400"),
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,7 +190,8 @@ def plan(position: dict, lots: list[dict], shards: list[dict], steps: list[dict]
          current_price: Decimal | None, *, policy: RecoveryPolicy, now: float,
          quarantined: bool = False, uncertain: bool = False, fresh_price: bool = True,
          recovery_available: Decimal = ZERO, asset_exposure: Decimal = ZERO,
-         quarantined_exchanged: bool = False) -> RecoveryProposal | RecoveryBlock:
+         quarantined_exchanged: bool = False,
+         initial_available: Decimal | None = None) -> RecoveryProposal | RecoveryBlock:
     """Evaluate one position and return the next eligible governed recovery action."""
     asset = str(position.get("asset_id") or "")
     reference = Decimal(str(position.get("reference_price") or 0))
@@ -186,8 +229,11 @@ def plan(position: dict, lots: list[dict], shards: list[dict], steps: list[dict]
         return RecoveryBlock(asset, "per-asset active shard limit reached", "BLOCKED")
     if asset_exposure + next_step.gross_notional > MAX_ASSET_GROSS_NOTIONAL:
         return RecoveryBlock(asset, "per-asset gross exposure ceiling reached", "BLOCKED")
-    if recovery_available < next_step.gross_notional:
-        return RecoveryBlock(asset, "insufficient RECOVERY pool capital", "BLOCKED")
+    available = recovery_available
+    if next_step.stage == "DCA" and initial_available is not None:
+        available = initial_available
+    if available < next_step.gross_notional:
+        return RecoveryBlock(asset, f"insufficient {pool_for_stage(next_step.stage)} pool capital", "BLOCKED")
     if not economics_improves(lots, current_price, next_step.gross_notional):
         return RecoveryBlock(asset, "patch does not improve fee-adjusted recovery economics", "REJECTED_ECONOMICS")
 
@@ -226,7 +272,7 @@ class RecoveryEngine:
                   shards: list[dict], steps: list[dict],
                   recovery_available: Decimal, asset_exposure: Decimal,
                   quarantined: bool = False, uncertain: bool = False,
-                  fresh_price: bool = True,
+                  fresh_price: bool = True, initial_available: Decimal | None = None,
                   timeout_seconds: float = 60) -> dict:
         from .order_builder import build_buy_market_order
         price = Decimal(str(getattr(candidate, "last_price", 0)))
@@ -235,7 +281,8 @@ class RecoveryEngine:
                         quarantined=quarantined, uncertain=uncertain,
                         fresh_price=fresh_price,
                         recovery_available=recovery_available,
-                        asset_exposure=asset_exposure)
+                        asset_exposure=asset_exposure,
+                        initial_available=initial_available)
         if isinstance(decision, RecoveryBlock):
             self._record({"asset": position.get("asset_id"), "decision": decision.decision,
                           "reason": decision.reason})
@@ -268,6 +315,11 @@ class RecoveryEngine:
         self._record(entry)
         return {"ok": True, "proposal": decision, "authorization": Authorization,
                 "result": result, "entry": entry}
+
+    def ready_for(self, stage: str) -> bool:
+        needed = [step for step in self.steps
+                  if (step.stage == "DCA") == (stage == "DCA")]
+        return self.enabled and bool(needed) and all(step.amount_approved for step in needed)
 
     def audit(self) -> dict:
         return {"policy": self.policy.audit(), "recent_decisions": list(self.last_decisions)}

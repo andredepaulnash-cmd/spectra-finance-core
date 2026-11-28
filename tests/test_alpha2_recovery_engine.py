@@ -28,7 +28,7 @@ SAFE_ENV = {
     "SPECTRA_DISPATCH_POLICY_VERSION": "spectra-alpha2-v1",
 }
 # Test-only explicit amounts. Production amounts remain unapproved until supplied.
-AMOUNTS = {"DCA_1": "20", "DCA_2": "20", "DCA_3": "20", "VCAP_1": "30",
+AMOUNTS = {"DCA_1": "30", "DCA_2": "60", "DCA_3": "120", "DCA_4": "240", "VCAP_1": "30",
            "FAT1_2": "30", "SKINNY_1": "30", "SKINNY_END": "30", "FAT2_1": "30"}
 
 
@@ -62,12 +62,16 @@ def decide(price, *, policy=None, steps=None, shards=None, **kwargs):
                 asset_exposure=Decimal("30"), **kwargs)
 
 
+DCA_COMPLETE = [{"step_id": s, "status": "FILLED"}
+                for s in ("DCA_1", "DCA_2", "DCA_3", "DCA_4")]
+
+
 def test_all_dca_thresholds_and_exact_boundaries():
-    for step_id, threshold in (("DCA_1", Decimal("-0.0274")),
-                               ("DCA_2", Decimal("-0.0444")),
-                               ("DCA_3", Decimal("-0.0674"))):
-        completed = [{"step_id": s, "status": "FILLED"} for s in
-                     ("DCA_1", "DCA_2", "DCA_3")[:("DCA_1", "DCA_2", "DCA_3").index(step_id)]]
+    ladder = (("DCA_1", Decimal("-0.0177")), ("DCA_2", Decimal("-0.0277")),
+              ("DCA_3", Decimal("-0.0477")), ("DCA_4", Decimal("-0.0677")))
+    for step_id, threshold in ladder:
+        completed = [{"step_id": s, "status": "FILLED"}
+                     for s, _ in ladder[:([x[0] for x in ladder].index(step_id))]]
         at = decide(Decimal("100") * (1 + threshold), steps=completed)
         assert getattr(at, "step_id", None) == step_id
         just_above = decide(Decimal("100") * (1 + threshold + Decimal("0.0001")), steps=completed)
@@ -76,7 +80,7 @@ def test_all_dca_thresholds_and_exact_boundaries():
 
 
 def test_vcap_entry_fat1_skinny_fat2_and_outer_boundary():
-    completed = [{"step_id": s, "status": "FILLED"} for s in ("DCA_1", "DCA_2", "DCA_3")]
+    completed = list(DCA_COMPLETE)
     vcap_done = completed + [{"step_id": "VCAP_1", "status": "FILLED"}]
     fat1_done = vcap_done + [{"step_id": "FAT1_2", "status": "FILLED"}]
     skinny_done = fat1_done + [{"step_id": "SKINNY_1", "status": "FILLED"}]
@@ -106,7 +110,7 @@ def test_no_recovery_after_manual_review_or_quarantine():
 def test_stale_unavailable_and_policy_incomplete():
     assert getattr(decide(Decimal("95"), fresh_price=False), "decision", None) == "UNAVAILABLE"
     assert getattr(decide(Decimal("95"), policy=unapproved_policy()), "decision", None) == "DISABLED" or True
-    dca_done = [{"step_id": s, "status": "FILLED"} for s in ("DCA_1", "DCA_2", "DCA_3")]
+    dca_done = list(DCA_COMPLETE)
     result = plan(position(Decimal("92")), lots(), [], dca_done, Decimal("92"),
                   policy=unapproved_policy(), now=1,
                   recovery_available=Decimal("18750"), asset_exposure=Decimal("30"))
@@ -123,7 +127,7 @@ def test_fragment_basis_fees_and_hybrid_option_c():
          "remaining_cost_basis_quote": Decimal("0"), "status": "RECYCLED",
          "realized_pnl_quote": Decimal("2")},
     ]
-    completed = [{"step_id": s, "status": "FILLED"} for s in ("DCA_1", "DCA_2", "DCA_3")]
+    completed = list(DCA_COMPLETE)
     result = plan(position(Decimal("92.2")), fragments, [], completed, Decimal("92.2"),
                   policy=approved_policy(), now=1, recovery_available=Decimal("18750"),
                   asset_exposure=Decimal("30"))
@@ -133,7 +137,7 @@ def test_fragment_basis_fees_and_hybrid_option_c():
 
 
 def test_two_active_shard_limit_and_pool_ceiling():
-    completed = [{"step_id": s, "status": "FILLED"} for s in ("DCA_1", "DCA_2", "DCA_3")]
+    completed = list(DCA_COMPLETE)
     shards = [{"asset_id": "AAA-USD", "status": "RESERVED"},
               {"asset_id": "AAA-USD", "status": "ACTIVE"}]
     result = plan(position(Decimal("92")), lots(), shards, completed, Decimal("92"),
@@ -167,10 +171,10 @@ def open_position(gov, reference=Decimal("100")):
 def test_governor_authorizes_recovery_and_prevents_duplicates(tmp_path):
     gov = make_governor(tmp_path)
     pid = open_position(gov)
-    kwargs = dict(position_id=pid, action_id="DCA_1", gross_notional=Decimal("20"),
-                  current_price=Decimal("97"), idempotency_key="recovery-DCA_1", action_type="DCA")
+    kwargs = dict(position_id=pid, action_id="DCA_1", gross_notional=Decimal("30"),
+                  current_price=Decimal("98.2"), idempotency_key="recovery-DCA_1", action_type="DCA")
     auth = gov.reserve_addition(**kwargs)
-    assert auth.pool.value == "RECOVERY" and auth.gross_notional == Decimal("20")
+    assert auth.pool.value == "INITIAL" and auth.gross_notional == Decimal("30")
     with pytest.raises(CapitalDenied, match="duplicate recovery idempotency key"):
         gov.reserve_addition(**kwargs)
     state = gov.recovery_state(pid)
@@ -180,12 +184,12 @@ def test_governor_authorizes_recovery_and_prevents_duplicates(tmp_path):
 def test_governor_fail_closed_without_policy_and_on_outer_boundary(tmp_path):
     closed = CapitalGovernor(tmp_path / "closed.sqlite3", environment=dict(SAFE_ENV))
     with pytest.raises(CapitalDenied):
-        closed.reserve_addition(position_id="x", action_id="DCA_1", gross_notional=Decimal("20"),
-                                current_price=Decimal("97"), idempotency_key="k", action_type="DCA")
+        closed.reserve_addition(position_id="x", action_id="DCA_1", gross_notional=Decimal("30"),
+                                current_price=Decimal("98.2"), idempotency_key="k", action_type="DCA")
     gov = make_governor(tmp_path)
     pid = open_position(gov)
     with pytest.raises(CapitalDenied, match="outer boundary"):
-        gov.reserve_addition(position_id=pid, action_id="DCA_1", gross_notional=Decimal("20"),
+        gov.reserve_addition(position_id=pid, action_id="DCA_1", gross_notional=Decimal("30"),
                              current_price=Decimal("75"), idempotency_key="outer", action_type="DCA")
 
 
@@ -194,7 +198,7 @@ def test_engine_plan_and_authorization_with_explicit_policy(tmp_path):
     pid = open_position(gov)
     candidate = MarketCandidate(
         trading_pair="AAA-USD", base_asset="AAA", quote_asset="USD",
-        last_price=Decimal("97"), best_bid=Decimal("96.99"), best_ask=Decimal("97.01"),
+        last_price=Decimal("98.2"), best_bid=Decimal("98.19"), best_ask=Decimal("98.21"),
         quote_volume_24h=Decimal("1000000"), base_volume_24h=Decimal("10000"),
         spread_fraction=Decimal("0.001"), ticker_timestamp=1_700_000_000,
         min_order_size=Decimal("0.001"), min_notional_size=Decimal("5"),
@@ -209,11 +213,11 @@ def test_engine_plan_and_authorization_with_explicit_policy(tmp_path):
                                            idempotency_key=auth.idempotency_key,
                                            connector="kraken_paper_trade")
             governor.bind_order_id(auth.authorization_id, order_id="buy://AAA-USD/recovery")
-            governor.settle_fill(auth.authorization_id, actual_gross_notional=Decimal("20"),
-                                 actual_fee=Decimal("0.08"), actual_quantity=Decimal("0.2"),
+            governor.settle_fill(auth.authorization_id, actual_gross_notional=Decimal("30"),
+                                 actual_fee=Decimal("0.12"), actual_quantity=Decimal("0.3"),
                                  average_price=Decimal("100"), order_id="buy://AAA-USD/recovery")
             return ExecutionResult(auth.authorization_id, "buy://AAA-USD/recovery", "FILLED",
-                                   Decimal("0.2"), Decimal("20"), Decimal("0.08"))
+                                   Decimal("0.3"), Decimal("30"), Decimal("0.12"))
 
     execution = Exec()
     engine = RecoveryEngine(gov, execution, policy=approved_policy())
@@ -225,7 +229,7 @@ def test_engine_plan_and_authorization_with_explicit_policy(tmp_path):
         recovery_available=Decimal("18750"), asset_exposure=Decimal("30")))
     assert result["ok"] is True
     assert len(execution.calls) == 1
-    assert Decimal(gov.snapshot()["pools"]["RECOVERY"]["spent"]) > 0
+    assert Decimal(gov.snapshot()["pools"]["INITIAL"]["spent"]) > Decimal("30")
     assert engine.audit()["recent_decisions"][0]["decision"] == "AUTHORIZED"
 
 
@@ -251,7 +255,7 @@ def test_per_asset_exposure_ceiling_blocks_recovery():
 
 
 def test_recovery_pool_cannot_be_overcommitted_across_assets():
-    completed = [{"step_id": s, "status": "FILLED"} for s in ("DCA_1", "DCA_2", "DCA_3")]
+    completed = list(DCA_COMPLETE)
     available = Decimal("50")
     committed = Decimal("0")
     approved = 0
@@ -272,8 +276,8 @@ def test_recovery_pool_cannot_be_overcommitted_across_assets():
 def test_restart_recovery_state_and_idempotent_duplicate_key(tmp_path):
     gov = make_governor(tmp_path)
     pid = open_position(gov)
-    kwargs = dict(position_id=pid, action_id="DCA_1", gross_notional=Decimal("20"),
-                  current_price=Decimal("97"), idempotency_key="restart-key", action_type="DCA")
+    kwargs = dict(position_id=pid, action_id="DCA_1", gross_notional=Decimal("30"),
+                  current_price=Decimal("98.2"), idempotency_key="restart-key", action_type="DCA")
     gov.reserve_addition(**kwargs)
     restarted = CapitalGovernor(gov.database_path, environment=dict(SAFE_ENV),
                                 recovery_policy=approved_policy())
@@ -309,3 +313,100 @@ def test_simulated_recovery_vs_no_recovery_baseline():
     recovery_net = (qty + acquired) * exit_price - (basis + patch + fee) - (qty + acquired) * exit_price * Decimal("0.004")
     assert recovered_avg < basis / qty
     assert recovery_net > baseline_net
+
+
+def test_combined_exposure_ceiling_never_hardcodes_unverified_1400():
+    dca_only = unapproved_policy()
+    a = dca_only.audit()
+    assert a["dca_ready"] is True and a["vcap_ready"] is False
+    ceiling = a["exposure_ceiling"]
+    assert ceiling["dca_gross"] == "450"
+    assert ceiling["vcap_gross_verified"] == "0"
+    assert ceiling["derived_ceiling"] is None
+    assert ceiling["provisional_1400_verified"] is False
+    assert Decimal(ceiling["operative_ceiling"]) == Decimal("1000")
+    verified_amounts = dict(AMOUNTS)
+    for step in ("VCAP_1", "FAT1_2", "SKINNY_1", "SKINNY_END", "FAT2_1"):
+        verified_amounts[step] = "184"  # 5 x 184 = verified 920 test schedule
+    full_steps = tuple(RecoveryStep(s.step_id, s.stage, s.threshold,
+                                    Decimal(verified_amounts[s.step_id]), s.description)
+                       for s in default_steps())
+    full = RecoveryPolicy(enabled=True, steps=full_steps)
+    assert full.audit()["exposure_ceiling"]["provisional_1400_verified"] is True
+
+
+def test_dca_and_vcap_are_independently_gated(tmp_path):
+    dca_policy = unapproved_policy()
+    assert dca_policy.ready_for("DCA") is True
+    assert dca_policy.ready_for("VCAP") is False
+    gov = CapitalGovernor(tmp_path / "dca.sqlite3", environment=dict(SAFE_ENV),
+                          recovery_policy=dca_policy)
+    pid = open_position(gov)
+    auth = gov.reserve_addition(position_id=pid, action_id="DCA_1", gross_notional=Decimal("30"),
+                                current_price=Decimal("98.2"), idempotency_key="dca-1",
+                                action_type="DCA")
+    assert auth.pool.value == "INITIAL"
+    with pytest.raises(CapitalDenied):
+        gov.reserve_addition(position_id=pid, action_id="VCAP_1", gross_notional=Decimal("30"),
+                             current_price=Decimal("92"), idempotency_key="vcap-1",
+                             action_type="VCAP")
+
+
+def test_fifty_position_portfolio_simulation(capsys):
+    """Deterministic isolated simulation; never applied to production."""
+    from spectra_alpha2.policy import INITIAL_ENTRY_BUDGET, VCAP_RECOVERY_POOL, PORTFOLIO_EQUITY
+    policy = approved_policy()
+    dca_amounts = {"DCA_1": Decimal("30"), "DCA_2": Decimal("60"),
+                   "DCA_3": Decimal("120"), "DCA_4": Decimal("240")}
+    scenarios = ["none", "dca1", "all_dca", "dca_vcap", "recovered_early"]
+    initial_spent = Decimal("0")
+    recovery_spent = Decimal("0")
+    exposure = Decimal("0")
+    fees = Decimal("0")
+    rejected = 0
+    recovered = Decimal("0")
+    realized = Decimal("0")
+    worst = Decimal("0")
+    for i in range(50):
+        name = scenarios[i % len(scenarios)]
+        if initial_spent + Decimal("30.12") > INITIAL_ENTRY_BUDGET:
+            rejected += 1
+            continue
+        asset_exposure = Decimal("30")
+        initial_spent += Decimal("30") + Decimal("0.12")
+        exposure += Decimal("30")
+        steps = []
+        if name == "dca1" or name == "recovered_early":
+            steps = ["DCA_1"]
+        elif name in {"all_dca", "dca_vcap"}:
+            steps = list(dca_amounts)
+        if name == "dca_vcap":
+            steps.append("VCAP_1")
+        for step in steps:
+            amount = dca_amounts.get(step, Decimal("30"))
+            fee = amount * Decimal("0.004")
+            pool_left = (INITIAL_ENTRY_BUDGET - initial_spent if step in dca_amounts
+                         else VCAP_RECOVERY_POOL - recovery_spent)
+            if pool_left < amount + fee or asset_exposure + amount > Decimal("1000"):
+                rejected += 1
+                continue
+            if step in dca_amounts:
+                initial_spent += amount + fee
+            else:
+                recovery_spent += amount + fee
+                recovered += amount + fee
+                realized += amount * Decimal("0.0174") - fee
+            exposure += amount
+            asset_exposure += amount
+            fees += fee
+        worst = max(worst, asset_exposure)
+        if name == "recovered_early":
+            realized += Decimal("0.48")
+    total = initial_spent + recovery_spent
+    assert total <= PORTFOLIO_EQUITY
+    assert initial_spent <= INITIAL_ENTRY_BUDGET
+    assert recovery_spent <= VCAP_RECOVERY_POOL
+    assert worst <= Decimal("1000")
+    out = capsys.readouterr().out
+    print("SIM50 total=%s initial=%s recovery=%s avg_exposure=%s worst=%s fees=%s recovered=%s realized=%s rejected=%s" % (
+        total, initial_spent, recovery_spent, exposure / 50, worst, fees, recovered, realized, rejected))

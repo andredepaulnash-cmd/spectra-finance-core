@@ -95,6 +95,14 @@ def build_rows(lots: list[dict], positions: dict[str, dict], reservations: dict[
             state = "pending_exit"
 
         price, stamp, availability = price_for(tickers, asset, now)
+        reference = position.get("reference_price")
+        drawdown = None
+        if price is not None and reference is not None:
+            try:
+                ref_dec = Decimal(str(reference))
+                drawdown = (price / ref_dec - Decimal("1")) if ref_dec > 0 else None
+            except (ValueError, ArithmeticError):
+                drawdown = None
         fresh = held > 0 and availability == "fresh"
         stale = held > 0 and availability == "stale"
         if stale and state in {"open_filled", "pending_exit"}:
@@ -134,7 +142,10 @@ def build_rows(lots: list[dict], positions: dict[str, dict], reservations: dict[
             "unrealized_net": fmt(net_pnl, 8),
             "unrealized_gross": fmt(gross_pnl, 8),
             "pnl_percent": pct(pnl_pct),
+            "reference_price": fmt(dec(reference), 10) if reference is not None else "—",
+            "drawdown_percent": pct(drawdown),
             "numeric": {
+                "drawdown": float(drawdown) if drawdown is not None else None,
                 "quantity": float(held), "net": float(net_pnl) if net_pnl is not None else None,
                 "gross": float(gross_pnl) if gross_pnl is not None else None,
                 "value": float(market_value) if market_value is not None else None,
