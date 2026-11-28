@@ -235,6 +235,30 @@ def run_action(action: str) -> dict:
     return {"ok": result.returncode == 0, "action": action, "returncode": result.returncode, "output": output[-12000:]}
 
 
+# Approved free models only. No paid fallback. No surprise charges.
+APPROVED_FREE_MODELS = frozenset({
+    "meta-llama/llama-3.1-8b-instruct:free",
+    "meta-llama/llama-3.2-3b-instruct:free",
+    "google/gemma-2-9b-it:free",
+    "mistralai/mistral-7b-instruct:free",
+    "qwen/qwen-2.5-7b-instruct:free",
+})
+
+
+def _validate_model(model: str) -> str | None:
+    """Validate model against approved free-model allowlist. Returns error message or None."""
+    if not model:
+        return "Model name is empty."
+    if model not in APPROVED_FREE_MODELS:
+        return (
+            "Model '" + model + "' is not in the approved free-model allowlist. "
+            "Approved models: " + ", ".join(sorted(APPROVED_FREE_MODELS))
+        )
+    if not model.endswith(":free"):
+        return "Model '" + model + "' does not have a :free suffix. Only free models are permitted."
+    return None
+
+
 def _chat_reply(message: str) -> str:
     """Return a reply from Spectra Intelligence.
 
@@ -249,6 +273,9 @@ def _chat_reply(message: str) -> str:
             "Core status: " + ("online" if _core_status_online() else "stopped") + "."
         )
     model = os.environ.get("SPECTRA_INTELLIGENCE_MODEL", "meta-llama/llama-3.1-8b-instruct:free")
+    model_error = _validate_model(model)
+    if model_error:
+        return "Intelligence unavailable: " + model_error
     try:
         request = urllib.request.Request(
             "https://openrouter.ai/api/v1/chat/completions",
