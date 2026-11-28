@@ -152,6 +152,8 @@ class HummingbotPaperExecutionClient:
         if request_body.get("connector_name")!="kraken_paper_trade":
             raise ExecutionUncertain("executor refuses any connector except kraken_paper_trade")
         await self._ensure_paper_market_ready(str(request_body.get("trading_pair","")))
+        if is_shutdown_requested():
+            raise ExecutionUncertain("shutdown requested; order dispatch blocked")
         governor.consume_authorization(
             authorization.authorization_id,
             idempotency_key=authorization.idempotency_key,
@@ -162,6 +164,8 @@ class HummingbotPaperExecutionClient:
             request_body=request_body,
             now=time.time(),
         )
+        if is_shutdown_requested():
+            raise ExecutionUncertain("shutdown requested; order dispatch blocked")
         try:
             response=await self._post(
                 "/trading/orders",
@@ -292,6 +296,8 @@ class HummingbotPaperExecutionClient:
             return ExecutionResult(authorization_id,order_id,"PENDING",Decimal("0"),Decimal("0"),Decimal("0"))
         status=str(order.get("status","")).upper()
         if status not in TERMINAL_ORDER_STATES:
+            return ExecutionResult(authorization_id,order_id,"PENDING",Decimal("0"),Decimal("0"),Decimal("0"))
+        if is_shutdown_requested():
             return ExecutionResult(authorization_id,order_id,"PENDING",Decimal("0"),Decimal("0"),Decimal("0"))
 
         # Evidence validation: the connector order must match the authorized market,
@@ -425,6 +431,8 @@ class HummingbotPaperExecutionClient:
         except ExecutionRejected:
             governor.release_exit_authorization(authorization.authorization_id,confirmed_no_fill=True)
             raise
+        if is_shutdown_requested():
+            raise ExecutionUncertain("shutdown requested; order dispatch blocked")
         governor.consume_exit_authorization(
             authorization.authorization_id,
             idempotency_key=authorization.idempotency_key,
@@ -433,6 +441,8 @@ class HummingbotPaperExecutionClient:
         receipt=governor.issue_exit_dispatch_receipt(
             authorization.authorization_id,request_body=request_body,now=time.time()
         )
+        if is_shutdown_requested():
+            raise ExecutionUncertain("shutdown requested; order dispatch blocked")
         try:
             response=await self._post(
                 "/trading/orders",request_body,
@@ -491,6 +501,8 @@ class HummingbotPaperExecutionClient:
         if order is None or str(order.get("status","")).upper() not in TERMINAL_ORDER_STATES:
             return ExecutionResult(authorization_id,order_id,"PENDING",Decimal("0"),Decimal("0"),Decimal("0"))
         status=str(order.get("status","")).upper()
+        if is_shutdown_requested():
+            return ExecutionResult(authorization_id,order_id,"PENDING",Decimal("0"),Decimal("0"),Decimal("0"))
         if str(order.get("trading_pair","")).strip() and str(order.get("trading_pair")).strip() != trading_pair:
             raise ExecutionUncertain("exit connector order trading pair does not match the authorized market")
         if str(order.get("connector_name","")).strip().lower() not in ("", PAPER_CONNECTOR):
