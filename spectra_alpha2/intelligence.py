@@ -457,6 +457,10 @@ class IntelligenceOrchestrator:
             self.last_trace = trace
 
     def trace(self, limit: int = 20) -> dict:
+        # Refresh only when no verified snapshot exists; Settings must not
+        # present stale or assumed pricing as verified.
+        if not self.catalog and not self.verified_at:
+            self.refresh()
         data = self.metrics.load()
         failovers = []
         for model_id, entry in data.items():
