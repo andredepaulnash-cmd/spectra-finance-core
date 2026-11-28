@@ -26,6 +26,7 @@ class Alpha2Config:
     max_slippage_fraction: Decimal
     order_timeout_seconds: float
     recovery_policy: RecoveryPolicy
+    initial_entry_gross: Decimal
     pause_new_admissions: bool
     admission_pause_reason: str
     reconcile_timeout_seconds: float
@@ -100,6 +101,7 @@ class Alpha2Config:
             max_slippage_fraction=max_slippage,
             order_timeout_seconds=timeout,
             recovery_policy=RecoveryPolicy.from_environment(env),
+            initial_entry_gross=RecoveryPolicy.from_environment(env).initial_entry_gross,
             pause_new_admissions=pause_new_admissions,
             admission_pause_reason=pause_reason,
             reconcile_timeout_seconds=reconcile_timeout,

@@ -55,7 +55,8 @@ def build_runtime():
     config=Alpha2Config.from_environment()
     environment=dict(os.environ)
     governor=CapitalGovernor(config.database_path,environment=environment,
-                             recovery_policy=config.recovery_policy)
+                             recovery_policy=config.recovery_policy,
+                             initial_entry_gross=config.initial_entry_gross)
     data_client=HummingbotPaperDataClient(
         config.hummingbot_api_url,
         api_username=config.hummingbot_api_username,
@@ -235,7 +236,8 @@ async def _doctor() -> int:
 def _status() -> int:
     config=Alpha2Config.from_environment()
     governor=CapitalGovernor(config.database_path,environment=dict(os.environ),
-                             recovery_policy=config.recovery_policy)
+                             recovery_policy=config.recovery_policy,
+                             initial_entry_gross=config.initial_entry_gross)
     print(json.dumps({
         "paper_only":True,
         "live_execution":False,

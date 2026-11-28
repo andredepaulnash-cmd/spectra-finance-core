@@ -18,6 +18,20 @@ from .policy import (MAX_ACTIVE_VCAP_SHARDS_PER_ASSET, MAX_ASSET_GROSS_NOTIONAL,
                      INITIAL_ENTRY_NOTIONAL, BUY_FEE_RATE)
 
 ZERO = Decimal("0")
+STRATEGY_VERSION = "alpha2-recovery-v1"
+DCA_THRESHOLDS = (Decimal("-0.0177"), Decimal("-0.0277"),
+                  Decimal("-0.0477"), Decimal("-0.0677"))
+DCA_MULTIPLIERS = (Decimal("1"), Decimal("2"), Decimal("4"), Decimal("8"))
+VCAP_THRESHOLDS = (Decimal("-0.0777"), Decimal("-0.0974"), Decimal("-0.1174"),
+                   Decimal("-0.1777"), Decimal("-0.1777"))
+VCAP_STEP_IDS = ("VCAP_1", "FAT1_2", "SKINNY_1", "SKINNY_END", "FAT2_1")
+# Candidate schedules for comparison only. None is historically approved.
+CANDIDATE_VCAP_SCHEDULES = {
+    "conservative_400": ("80", "80", "80", "80", "80"),
+    "doubling_900": ("60", "120", "180", "240", "300"),
+    "proposed_920": ("80", "120", "160", "240", "320"),
+    "aggressive_1200": ("120", "180", "240", "300", "360"),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,13 +54,22 @@ class RecoveryPolicy:
     outer_boundary: Decimal = Decimal("-0.24")
     max_active_shards: int = MAX_ACTIVE_VCAP_SHARDS_PER_ASSET
     source: str = "none"
+    initial_entry_gross: Decimal = INITIAL_ENTRY_NOTIONAL
+    version: str = STRATEGY_VERSION
 
     @classmethod
     def from_environment(cls, env: dict[str, str] | None = None) -> "RecoveryPolicy":
         env = os.environ if env is None else env
         enabled = str(env.get("SPECTRA_RECOVERY_ENABLED", "")).strip().lower() == "true"
         path = str(env.get("SPECTRA_RECOVERY_POLICY_FILE", "")).strip()
-        steps = default_steps()
+        raw_initial = str(env.get("SPECTRA_INITIAL_ENTRY_GROSS", str(INITIAL_ENTRY_NOTIONAL))).strip()
+        try:
+            initial = Decimal(raw_initial)
+            if not initial.is_finite() or initial <= ZERO or initial > Decimal("1000"):
+                initial = INITIAL_ENTRY_NOTIONAL
+        except Exception:
+            initial = INITIAL_ENTRY_NOTIONAL
+        steps = default_steps(initial)
         if path:
             try:
                 payload: dict[str, Any] = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -61,7 +84,8 @@ class RecoveryPolicy:
                 # A malformed approval file must never loosen the policy.
                 steps = tuple(RecoveryStep(s.step_id, s.stage, s.threshold, None, s.description)
                               for s in steps)
-        return cls(enabled=enabled, steps=steps, source=path or "built-in-thresholds")
+        return cls(enabled=enabled, steps=steps, source=path or "built-in-thresholds",
+                   initial_entry_gross=initial)
 
     def ready_for(self, stage: str) -> bool:
         needed = [step for step in self.steps
@@ -71,6 +95,8 @@ class RecoveryPolicy:
     def audit(self) -> dict:
         return {
             "enabled": self.enabled,
+            "version": self.version,
+            "initial_entry_gross": str(self.initial_entry_gross),
             "source": self.source,
             "outer_boundary": str(self.outer_boundary),
             "max_active_shards_per_asset": self.max_active_shards,
@@ -89,19 +115,23 @@ class RecoveryPolicy:
         }
 
 
-def default_steps() -> tuple[RecoveryStep, ...]:
-    """Thresholds from the established strategy; unconfirmed amounts stay None."""
-    return (
-        RecoveryStep("DCA_1", "DCA", Decimal("-0.0177"), Decimal("30"), "first $30 DCA patch (doubling ladder)"),
-        RecoveryStep("DCA_2", "DCA", Decimal("-0.0277"), Decimal("60"), "second $60 DCA patch"),
-        RecoveryStep("DCA_3", "DCA", Decimal("-0.0477"), Decimal("120"), "third $120 DCA patch"),
-        RecoveryStep("DCA_4", "DCA", Decimal("-0.0677"), Decimal("240"), "fourth $240 DCA patch"),
-        RecoveryStep("VCAP_1", "VCAP", Decimal("-0.0777"), None, "VCAP entry / FAT 1 start"),
-        RecoveryStep("FAT1_2", "FAT1", Decimal("-0.0974"), None, "FAT 1 next threshold"),
-        RecoveryStep("SKINNY_1", "SKINNY", Decimal("-0.1174"), None, "SKINNY stage start"),
-        RecoveryStep("SKINNY_END", "SKINNY", Decimal("-0.1777"), None, "SKINNY stage end / FAT 2 start"),
-        RecoveryStep("FAT2_1", "FAT2", Decimal("-0.1777"), None, "FAT 2 stage"),
+def default_steps(initial: Decimal | None = None) -> tuple[RecoveryStep, ...]:
+    """Approved thresholds; DCA amounts scale with the configurable initial entry."""
+    initial = initial if initial is not None else INITIAL_ENTRY_NOTIONAL
+    descriptions = ("first DCA patch (1x)", "second DCA patch (2x)",
+                    "third DCA patch (4x)", "fourth DCA patch (8x)")
+    dca = tuple(
+        RecoveryStep("DCA_%d" % (i + 1), "DCA", threshold, initial * multiplier,
+                     descriptions[i])
+        for i, (threshold, multiplier) in enumerate(zip(DCA_THRESHOLDS, DCA_MULTIPLIERS)))
+    vcap = (
+        RecoveryStep("VCAP_1", "VCAP", VCAP_THRESHOLDS[0], None, "VCAP entry / FAT 1 start"),
+        RecoveryStep("FAT1_2", "FAT1", VCAP_THRESHOLDS[1], None, "FAT 1 next threshold"),
+        RecoveryStep("SKINNY_1", "SKINNY", VCAP_THRESHOLDS[2], None, "SKINNY stage start"),
+        RecoveryStep("SKINNY_END", "SKINNY", VCAP_THRESHOLDS[3], None, "SKINNY stage end / FAT 2 start"),
+        RecoveryStep("FAT2_1", "FAT2", VCAP_THRESHOLDS[4], None, "FAT 2 stage"),
     )
+    return dca + vcap
 
 
 def pool_for_stage(stage: str) -> str:
@@ -120,10 +150,10 @@ def combined_exposure_ceiling(policy: RecoveryPolicy) -> dict:
     vcap_gross = sum((step.gross_notional for step in policy.steps
                       if step.stage != "DCA" and step.gross_notional), ZERO)
     vcap_approved = all(step.amount_approved for step in policy.steps if step.stage != "DCA")
-    approved_gross = INITIAL_ENTRY_NOTIONAL + dca_gross + vcap_gross
+    approved_gross = policy.initial_entry_gross + dca_gross + vcap_gross
     approved_fees = approved_gross * BUY_FEE_RATE
     return {
-        "initial_gross": str(INITIAL_ENTRY_NOTIONAL),
+        "initial_gross": str(policy.initial_entry_gross),
         "dca_gross": str(dca_gross),
         "vcap_gross_verified": str(vcap_gross),
         "vcap_amounts_complete": vcap_approved,

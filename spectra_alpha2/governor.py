@@ -78,7 +78,8 @@ class CapitalGovernor:
     """Single-writer transactional capital and order-authorization boundary."""
 
     def __init__(self, database_path: str | Path, *, environment: Mapping[str, str],
-                 reservation_ttl_seconds: int = 90, recovery_policy: RecoveryPolicy | None = None):
+                 reservation_ttl_seconds: int = 90, recovery_policy: RecoveryPolicy | None = None,
+                 initial_entry_gross: Decimal = INITIAL_ENTRY_NOTIONAL):
         if isinstance(reservation_ttl_seconds, bool) or not isinstance(reservation_ttl_seconds, int) or reservation_ttl_seconds <= 0:
             raise ValueError("reservation_ttl_seconds must be a positive integer")
         self.safety = PaperSafetySettings.from_environment(environment)
@@ -86,6 +87,7 @@ class CapitalGovernor:
         self.database_path = str(database_path)
         self.reservation_ttl_seconds = reservation_ttl_seconds
         self.recovery_policy = recovery_policy
+        self.initial_entry_gross = self._positive(initial_entry_gross, "initial_entry_gross")
         if self.database_path != ":memory:":
             Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
@@ -352,7 +354,7 @@ class CapitalGovernor:
         price = self._positive(reference_price, "reference_price")
         if not all((position_id, asset_id, idempotency_key)):
             raise ValueError("position_id, asset_id and idempotency_key are required")
-        amount = INITIAL_ENTRY_NOTIONAL
+        amount = self.initial_entry_gross
         fee = amount * BUY_FEE_RATE
         now = time.time()
         reservation_id = str(uuid.uuid4())

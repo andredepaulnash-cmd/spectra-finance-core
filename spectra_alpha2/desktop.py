@@ -9,6 +9,7 @@ import argparse
 import base64
 import json
 import os
+from decimal import Decimal
 import re
 import shutil
 import socket
@@ -272,6 +273,9 @@ def _ledger_snapshot() -> dict:
     connection = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=5)
     connection.row_factory = sqlite3.Row
     try:
+        has_pools = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pools'").fetchone()
+        pools = [dict(row) for row in connection.execute("SELECT * FROM pools ORDER BY pool_id")] if has_pools else []
         lots = [dict(row) for row in connection.execute("SELECT * FROM position_lots")]
         positions = {row["position_id"]: dict(row) for row in connection.execute("SELECT * FROM positions")}
         reservations = {row["reservation_id"]: dict(row)
@@ -291,7 +295,7 @@ def _ledger_snapshot() -> dict:
     finally:
         connection.close()
     value = {"lots": lots, "positions": positions, "reservations": reservations,
-             "events": exceptions, "steps": steps, "shards": shards}
+             "events": exceptions, "steps": steps, "shards": shards, "pools": pools}
     LEDGER_CACHE["value"] = value
     LEDGER_CACHE["at"] = now
     return value
@@ -355,7 +359,7 @@ def portfolio_payload() -> dict:
     except (OSError, sqlite3.Error, RuntimeError, subprocess.SubprocessError) as exc:
         errors.append("Core ledger unavailable: " + str(exc)[:200])
         ledger = {"lots": [], "positions": {}, "reservations": {}, "events": [],
-                  "steps": [], "shards": []}
+                  "steps": [], "shards": [], "pools": []}
     try:
         tickers = _market_tickers()
     except (OSError, ValueError, urllib.error.URLError) as exc:
@@ -398,7 +402,33 @@ def portfolio_payload() -> dict:
         row["governor_reason"] = ("authorized" if any(step["step_id"] in completed_dca + completed_vcap
                                   for step in step_rows) else "no active recovery proposal")
     summary = portfolio.summarize(rows)
+    stage_counts: dict[str, int] = {}
+    for row in rows:
+        stage = row.get("vcap_stage") or "none"
+        stage_counts[stage] = stage_counts.get(stage, 0) + 1
+    all_steps = [step for group in steps_by_position.values() for step in group]
+    recovered_steps = len([step for step in all_steps
+                           if step["stage"] != "DCA" and str(step["status"]).upper()
+                           in {"RESOLVED", "RECYCLED"}])
+    attempted_steps = len([step for step in all_steps if step["stage"] != "DCA"])
+    strategy = {
+        "stage_counts": stage_counts,
+        "dca_steps_completed": len([step for step in all_steps
+                                    if step["stage"] == "DCA" and str(step["status"]).upper()
+                                    in {"FILLED", "ACTIVE", "RESOLVED", "RECYCLED"}]),
+        "vcap_steps_completed": recovered_steps,
+        "vcap_success_rate": str(Decimal(recovered_steps) / Decimal(attempted_steps)
+                                 if attempted_steps else Decimal("0")),
+        "fees": summary["total_fees"],
+        "realized": summary["realized"],
+        "capital_recycled": str(next((pool["recovered"] for pool in ledger["pools"]
+                                      if pool["pool_id"] == "INITIAL"), "0")),
+        "concentration": str(Decimal(summary["invested_cost_basis"]) / Decimal(summary["market_value"])
+                             if Decimal(summary["market_value"]) > 0 else Decimal("0")),
+        "positions_at_recovery_stage": stage_counts,
+    }
     return {
+        "strategy": strategy,
         "rows": [{k: v for k, v in row.items() if not k.startswith("_")} for row in rows],
         "positions": {k: v for k, v in ledger["positions"].items()},
         "summary": {k: v for k, v in summary.items() if not k.startswith("_")},

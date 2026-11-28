@@ -472,6 +472,35 @@ table{min-width:640px}
     <article class="card"><div class="metric-label">Open lots</div><div class="metric" id="lots__2" data-bind="lots">—</div><div class="hint">Independently tracked lots</div></article>
     <article class="card"><div class="metric-label">VCAP status</div><div class="metric" style="font-size:14px">Disabled</div><div class="hint">VCAP recovery not yet enabled</div></article>
    </div>
+   <div class="section"><h2>Strategy Laboratory</h2><span class="sub">Scenario analysis only — never changes production policy</span></div>
+   <article class="card">
+    <div class="grid">
+     <div><div class="pool"><span class="pool-label">Strategy version</span><b id="labVersion" data-bind="labVersion">—</b></div>
+     <div class="pool"><span class="pool-label">Initial entry</span><b id="labInitial" data-bind="labInitial">—</b></div>
+     <div class="pool"><span class="pool-label">Positions at recovery stage</span><b id="labStages" data-bind="labStages">—</b></div>
+     <div class="pool"><span class="pool-label">Recovery success rate</span><b id="labSuccess" data-bind="labSuccess">—</b></div></div>
+     <div><div class="pool"><span class="pool-label">INITIAL utilization</span><b id="labInitialUtil" data-bind="labInitialUtil">—</b></div>
+     <div class="pool"><span class="pool-label">RECOVERY utilization</span><b id="labRecoveryUtil" data-bind="labRecoveryUtil">—</b></div>
+     <div class="pool"><span class="pool-label">Fees / realized</span><b id="labFees" data-bind="labFees">—</b></div>
+     <div class="pool"><span class="pool-label">Capital recycled</span><b id="labRecycled" data-bind="labRecycled">—</b></div></div>
+    </div>
+    <div class="actions" style="margin-top:12px">
+     <label class="hint">Initial size
+      <select id="labSize" data-bind="labSize"><option value="30">$30</option><option value="40">$40</option><option value="50">$50</option></select>
+     </label>
+     <label class="hint">VCAP candidate
+      <select id="labSchedule" data-bind="labSchedule">
+       <option value="400">Conservative $400 (candidate)</option>
+       <option value="900">Doubling $900 (candidate)</option>
+       <option value="920">Proposed $920 (unverified)</option>
+       <option value="1200">Aggressive $1200 (candidate)</option>
+      </select>
+     </label>
+     <button class="button" id="labRun" data-bind="labRun">Run scenario</button>
+    </div>
+    <div class="hint" id="labResult" data-bind="labResult" style="margin-top:10px">Scenario output appears here. No production policy is changed.</div>
+   </article>
+
    <div class="section"><h2>Open positions</h2><span class="sub" id="positionCount__2" data-bind="positionCount">Awaiting ledger</span></div>
    <article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Position ID</th><th>Status</th><th>Reference</th><th>Committed</th><th>Review</th></tr></thead><tbody id="positionRows__2" data-bind="positionRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
   </div>
@@ -832,7 +861,7 @@ function showPositionDetail(lotId){
 async function refreshPortfolio(){
  try{
   const r=await fetch('/api/portfolio',{cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Portfolio request failed');
-  portfolioRows=d.rows||[];portfolioEvents=d.events||[];const s=d.summary||{};
+  portfolioRows=d.rows||[];portfolioEvents=d.events||[];lastPortfolio=d;const s=d.summary||{};
   setText('pfInvested',s.invested_cost_basis||'—');setText('pfValue',s.market_value||'—');
   setText('pfNet',s.unrealized_net||'—');setClass('pfNet',PNL_CLASS(s.numeric?s.numeric.net:null));
   setText('pfPct',s.unrealized_percent||'—');setClass('pfPct',PNL_CLASS(s.numeric?s.numeric.net:null));
@@ -843,7 +872,7 @@ async function refreshPortfolio(){
   setClass('pfIndicator','pill '+(s.indicator==='profit'?'good':s.indicator==='loss'?'bad':''));
   setText('portfolioCount',(s.holding_count||0)+' confirmed holdings · '+(s.pending_count||0)+' pending · '+(s.exception_count||0)+' exceptions');
   setText('pfErrors',(d.errors||[]).length?(d.errors||[]).join(' · '):'Ledger and market prices are read-only. Freshness threshold: '+(d.market_feed&&d.market_feed.freshness_seconds||120)+'s');
-  renderPortfolioTable();
+  renderPortfolioTable();refreshStrategyLab();
  }catch(e){setText('pfIndicator','Unavailable');setClass('pfIndicator','pill bad');setText('pfErrors',e.message);
   setHTML('portfolioRows','<tr><td colspan="12">Portfolio data unavailable: '+esc(e.message)+'</td></tr>')}
 }
@@ -904,6 +933,32 @@ $('modelSelect').addEventListener('change',async e=>{
 });
 $('providerSelect').addEventListener('change',()=>intelMessage('OpenRouter is the only approved provider.',false));
 loadIntelligenceConfig();
+
+function refreshStrategyLab(){
+ const st=(currentStatus.core&&currentStatus.core.recovery)||{};
+ const pf=lastPortfolio&&lastPortfolio.strategy?lastPortfolio.strategy:null;
+ setText('labVersion',st.version||'—');
+ setText('labInitial',fmtUSD2(st.initial_entry_gross));
+ setText('labStages',pf?JSON.stringify(pf.stage_counts).replace(/[{}"]/g,''):'—');
+ setText('labSuccess',pf?pct2(Number(pf.vcap_success_rate||0)):'—');
+ const pools=lastPortfolio&&lastPortfolio.pools?lastPortfolio.pools:null;
+ setText('labInitialUtil',pools?fmtUSD2(pools.INITIAL.spent-pools.INITIAL.recovered)+' / '+fmtUSD2(pools.INITIAL.budget):'—');
+ setText('labRecoveryUtil',pools?fmtUSD2(pools.RECOVERY.spent-pools.RECOVERY.recovered)+' / '+fmtUSD2(pools.RECOVERY.budget):'—');
+ setText('labFees',pf?(fmtUSD2(pf.fees)+' / '+fmtUSD2(pf.realized)):'—');
+ setText('labRecycled',pf?fmtUSD2(pf.capital_recycled):'—');
+}
+const pct2=v=>Number.isFinite(v)?(v*100).toFixed(2)+'%':'—';
+let lastPortfolio=null;
+$('labRun').addEventListener('click',()=>{
+ const size=Number($('labSize').value), vcap=Number($('labSchedule').value);
+ const dca=[1,2,4,8].map(m=>size*m), ladder=size+dca.reduce((a,b)=>a+b,0);
+ const ceiling=Math.min(1000,ladder+vcap);
+ const fee=(ladder+vcap)*0.004;
+ const util=((size*50*1.004)/6250*100).toFixed(2);
+ setText('labResult','SCENARIO (not production): initial $'+size.toFixed(2)+' · DCA $'+dca.map(x=>x.toFixed(2)).join('/')+
+  ' · ladder $'+ladder.toFixed(2)+' · VCAP candidate $'+vcap.toFixed(2)+' · derived ceiling $'+ceiling.toFixed(2)+
+  ' · fee reserve $'+fee.toFixed(2)+' · 50-position INITIAL utilization '+util+'%. VCAP amounts remain unapproved.');
+});
 
 loadConversations().catch(e=>notify('Conversation history unavailable: '+e.message));
 refreshPortfolio();
