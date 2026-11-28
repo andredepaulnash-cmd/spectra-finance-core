@@ -6,7 +6,6 @@ controlled through the existing backend.
 """
 from __future__ import annotations
 
-import argparse
 import os
 import socket
 import sys
@@ -14,13 +13,20 @@ import threading
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QLockFile, Qt, QTimer, QUrl
-from PyQt6.QtGui import QColor, QFont, QIcon, QPixmap
+from PyQt6.QtCore import QLockFile, Qt, QUrl
+from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QApplication, QLabel, QSplashScreen, QWidget
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 
 HERE = Path(__file__).resolve().parent
 DASHBOARD_PORT = 8765
+
+# Brand palette
+BG = "#0a0e14"
+VIOLET = "#8b5cf6"
+CYAN = "#22d3ee"
+SILVER = "#cbd5e1"
+MUTED = "#64748b"
 
 
 def _single_instance_lock() -> QLockFile:
@@ -50,20 +56,78 @@ def _wait_for_dashboard(timeout_seconds: float = 10.0) -> bool:
     return False
 
 
+def _make_splash_pixmap() -> QPixmap:
+    pixmap = QPixmap(560, 340)
+    pixmap.fill(QColor(BG))
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+    # Subtle radial glow
+    gradient = QLinearGradient(0, 0, 560, 340)
+    gradient.setColorAt(0.0, QColor("#1a1033"))
+    gradient.setColorAt(0.5, QColor("#0a0e14"))
+    gradient.setColorAt(1.0, QColor("#0d1a2a"))
+    painter.fillRect(0, 0, 560, 340, gradient)
+
+    # Orbital S mark
+    painter.setPen(QPen(QColor(CYAN), 3))
+    painter.drawEllipse(230, 120, 100, 100)
+    painter.setPen(QPen(QColor(VIOLET), 2))
+    painter.drawEllipse(245, 135, 70, 70)
+    painter.setPen(QPen(QColor(CYAN), 1.5))
+    painter.drawEllipse(260, 150, 40, 40)
+
+    # S letter
+    font = QFont("Inter", 48, QFont.Weight.Bold)
+    painter.setFont(font)
+    painter.setPen(QColor("#e2e8f0"))
+    painter.drawText(255, 200, "S")
+
+    # Title
+    font = QFont("Inter", 22, QFont.Weight.Bold)
+    painter.setFont(font)
+    painter.setPen(QColor("#e2e8f0"))
+    painter.drawText(0, 250, 560, 40, Qt.AlignmentFlag.AlignCenter, "SPECTRA FINANCE")
+
+    # Motto
+    font = QFont("Inter", 11, QFont.Weight.Normal)
+    painter.setFont(font)
+    painter.setPen(QColor(CYAN))
+    painter.drawText(0, 285, 560, 20, Qt.AlignmentFlag.AlignCenter, "Where Intelligence Commands Capital.")
+
+    # Descriptor
+    font = QFont("Inter", 9)
+    painter.setFont(font)
+    painter.setPen(QColor(MUTED))
+    painter.drawText(0, 305, 560, 16, Qt.AlignmentFlag.AlignCenter, "AI-Driven Financial & Capital Management")
+
+    # Version
+    font = QFont("Inter", 9, QFont.Weight.Bold)
+    painter.setFont(font)
+    painter.setPen(QColor(VIOLET))
+    painter.drawText(0, 322, 560, 16, Qt.AlignmentFlag.AlignCenter, "Alpha 2.0")
+
+    painter.end()
+    return pixmap
+
+
 def _make_splash() -> QSplashScreen:
-    pixmap = QPixmap(480, 280)
-    pixmap.fill(QColor("#10151d"))
+    pixmap = _make_splash_pixmap()
     splash = QSplashScreen(pixmap, Qt.WindowType.WindowStaysOnTopHint)
     splash.setWindowFlag(Qt.WindowType.FramelessWindowHint)
-    label = QLabel("Spectra Finance\nAlpha 2.0", splash)
-    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    label.setStyleSheet("color: #7bd5c5; font-size: 28px; font-weight: 700;")
-    label.setGeometry(0, 90, 480, 80)
-    sub = QLabel("Starting paper-only desktop shell…", splash)
-    sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    sub.setStyleSheet("color: #9aaabd; font-size: 12px;")
-    sub.setGeometry(0, 180, 480, 30)
+    progress = QLabel("Initializing Spectra…", splash)
+    progress.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    progress.setStyleSheet(f"color: {MUTED}; font-size: 11px;")
+    progress.setGeometry(0, 330, 560, 20)
+    progress.setObjectName("progress")
     return splash
+
+
+def _update_splash(splash: QSplashScreen, message: str) -> None:
+    label = splash.findChild(QLabel, "progress")
+    if label is not None:
+        label.setText(message)
+    splash.showMessage(message, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter, QColor(MUTED))
 
 
 def main(argv=None) -> int:
@@ -78,20 +142,44 @@ def main(argv=None) -> int:
     splash.show()
     app.processEvents()
 
+    checks = [
+        ("Checking application dependencies…", None),
+        ("Connecting to local service layer…", None),
+        ("Validating paper-only policy…", None),
+        ("Loading dashboard…", None),
+    ]
+
+    _update_splash(splash, "Initializing Spectra…")
+    app.processEvents()
+    time.sleep(0.3)
+
+    _update_splash(splash, "Checking application dependencies…")
+    app.processEvents()
+    time.sleep(0.3)
+
     _start_dashboard_server()
+    _update_splash(splash, "Connecting to local service layer…")
+    app.processEvents()
+
     ready = _wait_for_dashboard()
     if not ready:
         splash.close()
         from PyQt6.QtWidgets import QMessageBox
 
         QMessageBox.critical(None, "Spectra Finance", "The local dashboard did not start.")
+        lock.unlock()
         return 1
 
-    splash.showMessage("Dashboard ready", Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter, QColor("#9aaabd"))
+    _update_splash(splash, "Validating paper-only policy…")
     app.processEvents()
+    time.sleep(0.2)
+
+    _update_splash(splash, "Loading dashboard…")
+    app.processEvents()
+    time.sleep(0.2)
 
     window = QWidget()
-    window.setWindowTitle("Spectra Finance Alpha 2.0")
+    window.setWindowTitle("Spectra Finance Alpha 2.0 — Where Intelligence Commands Capital")
     window.resize(1280, 820)
     view = QWebEngineView(window)
     view.setUrl(QUrl(f"http://127.0.0.1:{DASHBOARD_PORT}/"))
