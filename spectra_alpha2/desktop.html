@@ -140,7 +140,7 @@ tr:hover td{background:#1a2535}
   <div class="sidebar-brand">
    <div class="orbital-mark">
     <svg viewBox="0 0 52 52" xmlns="http://www.w3.org/2000/svg">
-     <defs><linearGradient id="og" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
+     <defs><linearGradient id="og" data-bind="og" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
      <circle cx="26" cy="26" r="22" fill="none" stroke="url(#og)" stroke-width="1.5" opacity=".4"/>
      <circle cx="26" cy="26" r="14" fill="none" stroke="#8b5cf6" stroke-width="1" opacity=".6"/>
      <circle cx="26" cy="26" r="6" fill="none" stroke="#22d3ee" stroke-width="1" opacity=".8"/>
@@ -165,13 +165,13 @@ tr:hover td{background:#1a2535}
    <div class="brand">
     <div class="brand-text">
      <div class="eyebrow">Spectra Finance</div>
-     <div class="title" id="viewTitle">Overview</div>
+     <div class="title" id="viewTitle" data-bind="viewTitle">Overview</div>
      <div class="sub">AI-Driven Financial &amp; Capital Management</div>
     </div>
    </div>
    <div class="status-pill">
-    <span id="healthDot" class="status-dot"></span>
-    <span id="healthText">Connecting to paper engine…</span>
+    <span id="healthDot" data-bind="healthDot" class="status-dot"></span>
+    <span id="healthText" data-bind="healthText">Connecting to paper engine…</span>
    </div>
   </header>
 
@@ -184,24 +184,24 @@ tr:hover td{background:#1a2535}
   </section>
 
   <!-- OVERVIEW VIEW -->
-  <div class="view active" id="view-overview">
+  <div class="view active" id="view-overview" data-bind="view-overview">
    <div class="grid">
     <article class="card"><div class="metric-label">Configured paper equity</div><div class="metric">$25,000</div><div class="hint">Simulated account base (not verified balance)</div></article>
-    <article class="card"><div class="metric-label">Initial-entry pool</div><div class="metric" id="initialAvailable">$6,250</div><div class="hint" id="initialHint">Configured allocation</div></article>
-    <article class="card"><div class="metric-label">VCAP recovery pool</div><div class="metric" id="recoveryAvailable">$18,750</div><div class="hint" id="recoveryHint">Configured allocation</div></article>
-    <article class="card"><div class="metric-label">Realized P&amp;L</div><div class="metric" id="realized">$0.00</div><div class="hint" id="realizedHint">Confirmed and reconciled only</div></article>
+    <article class="card"><div class="metric-label">Initial-entry pool</div><div class="metric" id="initialAvailable" data-bind="initialAvailable">$6,250</div><div class="hint" id="initialHint" data-bind="initialHint">Configured allocation</div></article>
+    <article class="card"><div class="metric-label">VCAP recovery pool</div><div class="metric" id="recoveryAvailable" data-bind="recoveryAvailable">$18,750</div><div class="hint" id="recoveryHint" data-bind="recoveryHint">Configured allocation</div></article>
+    <article class="card"><div class="metric-label">Realized P&amp;L</div><div class="metric" id="realized" data-bind="realized">$0.00</div><div class="hint" id="realizedHint" data-bind="realizedHint">Confirmed and reconciled only</div></article>
    </div>
    <div class="section"><h2>Capital intelligence</h2><span class="sub">Allocation, exposure, and position capacity</span></div>
    <div class="split">
     <article class="card">
-     <div class="pool"><span class="pool-label">Initial budget</span><b id="initialBudget">$6,250.00</b></div>
-     <div class="pool"><span class="pool-label">Initial reserved</span><b id="initialReserved">—</b></div>
-     <div class="pool"><span class="pool-label">Initial spent</span><b id="initialSpent">—</b></div>
-     <div class="pool"><span class="pool-label">Initial available</span><b id="initialFree">—</b></div>
-     <div class="pool"><span class="pool-label">Recovery budget</span><b id="recoveryBudget">$18,750.00</b></div>
-     <div class="pool"><span class="pool-label">Recovery reserved</span><b id="recoveryReserved">—</b></div>
-     <div class="pool"><span class="pool-label">Recovery spent</span><b id="recoverySpent">—</b></div>
-     <div class="pool"><span class="pool-label">Recovery available</span><b id="recoveryFree">—</b></div>
+     <div class="pool"><span class="pool-label">Initial budget</span><b id="initialBudget" data-bind="initialBudget">$6,250.00</b></div>
+     <div class="pool"><span class="pool-label">Initial reserved</span><b id="initialReserved" data-bind="initialReserved">—</b></div>
+     <div class="pool"><span class="pool-label">Initial spent</span><b id="initialSpent" data-bind="initialSpent">—</b></div>
+     <div class="pool"><span class="pool-label">Initial available</span><b id="initialFree" data-bind="initialFree">—</b></div>
+     <div class="pool"><span class="pool-label">Recovery budget</span><b id="recoveryBudget" data-bind="recoveryBudget">$18,750.00</b></div>
+     <div class="pool"><span class="pool-label">Recovery reserved</span><b id="recoveryReserved" data-bind="recoveryReserved">—</b></div>
+     <div class="pool"><span class="pool-label">Recovery spent</span><b id="recoverySpent" data-bind="recoverySpent">—</b></div>
+     <div class="pool"><span class="pool-label">Recovery available</span><b id="recoveryFree" data-bind="recoveryFree">—</b></div>
     </article>
     <div class="viz-card">
      <div class="viz-title">System state visualization</div>
@@ -214,8 +214,8 @@ tr:hover td{background:#1a2535}
       </div>
      </div>
      <div class="viz-status">
-      <span>Core: <span class="val" id="vizCore">Offline</span></span>
-      <span>Positions: <span class="val" id="vizPositions">—</span> / 50</span>
+      <span>Core: <span class="val" id="vizCore" data-bind="vizCore">Offline</span></span>
+      <span>Positions: <span class="val" id="vizPositions" data-bind="vizPositions">—</span> / 50</span>
       <span>Target: <span class="val">50</span> · Max: <span class="val">74</span></span>
      </div>
     </div>
@@ -228,57 +228,57 @@ tr:hover td{background:#1a2535}
     <button class="button" data-action="update">Update release</button>
     <button class="button" data-action="doctor">Run diagnostics</button>
     <button class="button" data-action="backup">Back up ledger</button>
-    <button class="button" id="refresh">Refresh</button>
+    <button class="button" id="refresh" data-bind="refresh">Refresh</button>
    </div></div>
    <div class="grid">
-    <article class="card"><div class="metric-label">Open positions</div><div class="metric" id="positions">—</div><div class="hint">Target: 50 · Hard maximum: 74</div></article>
-    <article class="card"><div class="metric-label">Active VCAP shards</div><div class="metric" id="shards">—</div><div class="hint">Maximum two per asset</div></article>
-    <article class="card"><div class="metric-label">Manual review</div><div class="metric" id="manualReview">—</div><div class="hint">Requires Architect review</div></article>
-    <article class="card"><div class="metric-label">Open lots</div><div class="metric" id="lots">—</div><div class="hint">Independently tracked lots</div></article>
+    <article class="card"><div class="metric-label">Open positions</div><div class="metric" id="positions" data-bind="positions">—</div><div class="hint">Target: 50 · Hard maximum: 74</div></article>
+    <article class="card"><div class="metric-label">Active VCAP shards</div><div class="metric" id="shards" data-bind="shards">—</div><div class="hint">Maximum two per asset</div></article>
+    <article class="card"><div class="metric-label">Manual review</div><div class="metric" id="manualReview" data-bind="manualReview">—</div><div class="hint">Requires Architect review</div></article>
+    <article class="card"><div class="metric-label">Open lots</div><div class="metric" id="lots" data-bind="lots">—</div><div class="hint">Independently tracked lots</div></article>
    </div>
    <div class="section"><h2>System health</h2><span class="sub">Service status and diagnostics</span></div>
    <div class="split">
     <article class="card">
-     <div class="pool"><span class="pool-label">Hummingbot paper API</span><b id="apiStatus" class="pill">Checking</b></div>
-     <div class="pool"><span class="pool-label">Spectra Core</span><b id="coreStatus" class="pill">Checking</b></div>
+     <div class="pool"><span class="pool-label">Hummingbot paper API</span><b id="apiStatus" data-bind="apiStatus" class="pill">Checking</b></div>
+     <div class="pool"><span class="pool-label">Spectra Core</span><b id="coreStatus" data-bind="coreStatus" class="pill">Checking</b></div>
      <div class="pool"><span class="pool-label">Execution connector</span><b class="pill good">kraken_paper_trade</b></div>
      <div class="pool"><span class="pool-label">Live execution</span><b class="pill good">Disabled</b></div>
      <div class="pool"><span class="pool-label">Desktop bind</span><b class="pill good">127.0.0.1 only</b></div>
-     <div class="hint" id="healthDetail" style="margin-top:16px">Waiting for local service health checks.</div>
+     <div class="hint" id="healthDetail" data-bind="healthDetail" style="margin-top:16px">Waiting for local service health checks.</div>
     </article>
     <article class="card">
      <div class="section" style="margin:0 0 8px"><h2>Spectra Intelligence</h2></div>
      <div style="display:flex;gap:8px;margin-bottom:8px">
-      <select id="convList" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif;min-width:180px">
+      <select id="convList" data-bind="convList" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif;min-width:180px">
        <option value="">— new conversation —</option>
       </select>
-      <input id="chatInput" type="text" placeholder="Ask Spectra about portfolio, markets, or system status…" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif">
-      <button class="button primary" id="chatSend">Send</button>
-      <button class="button" id="newChat" style="font-size:10px;padding:4px 8px">New</button>
+      <input id="chatInput" data-bind="chatInput" type="text" placeholder="Ask Spectra about portfolio, markets, or system status…" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif">
+      <button class="button primary" id="chatSend" data-bind="chatSend">Send</button>
+      <button class="button" id="newChat" data-bind="newChat" style="font-size:10px;padding:4px 8px">New</button>
      </div>
-     <div id="chatOutput" style="height:140px;overflow:auto;white-space:pre-wrap;background:#080c12;border:1px solid var(--line);border-radius:8px;padding:10px;color:#94a3b8;font:11px/1.5 Inter,system-ui,sans-serif">Intelligence workspace ready. OpenRouter free models only. No paid fallback.</div>
+     <div id="chatOutput" data-bind="chatOutput" style="height:140px;overflow:auto;white-space:pre-wrap;background:#080c12;border:1px solid var(--line);border-radius:8px;padding:10px;color:#94a3b8;font:11px/1.5 Inter,system-ui,sans-serif">Intelligence workspace ready. OpenRouter free models only. No paid fallback.</div>
     </article>
    </div>
-   <div class="section"><h2>Open positions</h2><span class="sub" id="positionCount">Awaiting ledger</span></div>
-   <article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Position ID</th><th>Status</th><th>Reference</th><th>Committed</th><th>Review</th></tr></thead><tbody id="positionRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
-   <div class="section"><h2>Core activity log</h2><button class="button" id="logs">Refresh logs</button></div>
-   <pre class="log" id="logPanel">Logs will appear here when the Core container is available.</pre>
+   <div class="section"><h2>Open positions</h2><span class="sub" id="positionCount" data-bind="positionCount">Awaiting ledger</span></div>
+   <article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Position ID</th><th>Status</th><th>Reference</th><th>Committed</th><th>Review</th></tr></thead><tbody id="positionRows" data-bind="positionRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
+   <div class="section"><h2>Core activity log</h2><button class="button" id="logs" data-bind="logs">Refresh logs</button></div>
+   <pre class="log" id="logPanel" data-bind="logPanel">Logs will appear here when the Core container is available.</pre>
   </div>
 
   <!-- PORTFOLIO VIEW -->
-  <div class="view" id="view-portfolio">
-   <div class="section"><h2>Portfolio positions</h2><span class="sub" id="portfolioCount">Awaiting ledger</span></div>
-   <article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Position ID</th><th>Status</th><th>Reference</th><th>Committed</th><th>Review</th></tr></thead><tbody id="portfolioRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
+  <div class="view" id="view-portfolio" data-bind="view-portfolio">
+   <div class="section"><h2>Portfolio positions</h2><span class="sub" id="portfolioCount" data-bind="portfolioCount">Awaiting ledger</span></div>
+   <article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Position ID</th><th>Status</th><th>Reference</th><th>Committed</th><th>Review</th></tr></thead><tbody id="portfolioRows" data-bind="portfolioRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
    <div class="section"><h2>Position lots</h2><span class="sub">Independently tracked lots</span></div>
-   <article class="card table-wrap"><table><thead><tr><th>Lot ID</th><th>Asset</th><th>Status</th><th>Filled qty</th><th>Remaining qty</th><th>Cost basis</th></tr></thead><tbody id="lotRows"><tr><td colspan="6">Loading lots…</td></tr></tbody></table></article>
+   <article class="card table-wrap"><table><thead><tr><th>Lot ID</th><th>Asset</th><th>Status</th><th>Filled qty</th><th>Remaining qty</th><th>Cost basis</th></tr></thead><tbody id="lotRows" data-bind="lotRows"><tr><td colspan="6">Loading lots…</td></tr></tbody></table></article>
   </div>
 
   <!-- MARKETS VIEW -->
-  <div class="view" id="view-markets">
+  <div class="view" id="view-markets" data-bind="view-markets">
    <div class="section"><h2>Market discovery</h2><span class="sub">Scanner candidates and rejection diagnostics</span></div>
    <div class="grid">
-    <article class="card"><div class="metric-label">Discovered markets</div><div class="metric" id="discoveredMarkets">—</div><div class="hint">From last scan</div></article>
-    <article class="card"><div class="metric-label">Eligible candidates</div><div class="metric" id="eligibleMarkets">—</div><div class="hint">After quality filters</div></article>
+    <article class="card"><div class="metric-label">Discovered markets</div><div class="metric" id="discoveredMarkets" data-bind="discoveredMarkets">—</div><div class="hint">From last scan</div></article>
+    <article class="card"><div class="metric-label">Eligible candidates</div><div class="metric" id="eligibleMarkets" data-bind="eligibleMarkets">—</div><div class="hint">After quality filters</div></article>
     <article class="card"><div class="metric-label">Min quote volume</div><div class="metric">$100k</div><div class="hint">Configured threshold</div></article>
     <article class="card"><div class="metric-label">Max spread</div><div class="metric">1%</div><div class="hint">Configured ceiling</div></article>
    </div>
@@ -293,18 +293,18 @@ tr:hover td{background:#1a2535}
   </div>
 
   <!-- CAPITAL VIEW -->
-  <div class="view" id="view-capital">
+  <div class="view" id="view-capital" data-bind="view-capital">
    <div class="section"><h2>Capital allocation</h2><span class="sub">Governor pools and reserves</span></div>
    <div class="split">
     <article class="card">
-     <div class="pool"><span class="pool-label">Initial budget</span><b id="initialBudget">$6,250.00</b></div>
-     <div class="pool"><span class="pool-label">Initial reserved</span><b id="initialReserved">—</b></div>
-     <div class="pool"><span class="pool-label">Initial spent</span><b id="initialSpent">—</b></div>
-     <div class="pool"><span class="pool-label">Initial available</span><b id="initialFree">—</b></div>
-     <div class="pool"><span class="pool-label">Recovery budget</span><b id="recoveryBudget">$18,750.00</b></div>
-     <div class="pool"><span class="pool-label">Recovery reserved</span><b id="recoveryReserved">—</b></div>
-     <div class="pool"><span class="pool-label">Recovery spent</span><b id="recoverySpent">—</b></div>
-     <div class="pool"><span class="pool-label">Recovery available</span><b id="recoveryFree">—</b></div>
+     <div class="pool"><span class="pool-label">Initial budget</span><b id="initialBudget__2" data-bind="initialBudget">$6,250.00</b></div>
+     <div class="pool"><span class="pool-label">Initial reserved</span><b id="initialReserved__2" data-bind="initialReserved">—</b></div>
+     <div class="pool"><span class="pool-label">Initial spent</span><b id="initialSpent__2" data-bind="initialSpent">—</b></div>
+     <div class="pool"><span class="pool-label">Initial available</span><b id="initialFree__2" data-bind="initialFree">—</b></div>
+     <div class="pool"><span class="pool-label">Recovery budget</span><b id="recoveryBudget__2" data-bind="recoveryBudget">$18,750.00</b></div>
+     <div class="pool"><span class="pool-label">Recovery reserved</span><b id="recoveryReserved__2" data-bind="recoveryReserved">—</b></div>
+     <div class="pool"><span class="pool-label">Recovery spent</span><b id="recoverySpent__2" data-bind="recoverySpent">—</b></div>
+     <div class="pool"><span class="pool-label">Recovery available</span><b id="recoveryFree__2" data-bind="recoveryFree">—</b></div>
     </article>
     <div class="viz-card">
      <div class="viz-title">Capital distribution</div>
@@ -328,25 +328,25 @@ tr:hover td{background:#1a2535}
   </div>
 
   <!-- INTELLIGENCE VIEW -->
-  <div class="view" id="view-intelligence">
+  <div class="view" id="view-intelligence" data-bind="view-intelligence">
    <div class="section"><h2>Spectra Intelligence</h2><span class="sub">AI-driven financial analysis · OpenRouter free models only</span></div>
    <div class="split">
     <article class="card">
      <div style="display:flex;gap:8px;margin-bottom:8px">
-      <select id="convList" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif;min-width:180px">
+      <select id="convList__2" data-bind="convList" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif;min-width:180px">
        <option value="">— new conversation —</option>
       </select>
-      <input id="chatInput" type="text" placeholder="Ask Spectra about portfolio, markets, or system status…" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif">
-      <button class="button primary" id="chatSend">Send</button>
-      <button class="button" id="newChat" style="font-size:10px;padding:4px 8px">New</button>
+      <input id="chatInput__2" data-bind="chatInput" type="text" placeholder="Ask Spectra about portfolio, markets, or system status…" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif">
+      <button class="button primary" id="chatSend__2" data-bind="chatSend">Send</button>
+      <button class="button" id="newChat__2" data-bind="newChat" style="font-size:10px;padding:4px 8px">New</button>
      </div>
-     <div id="chatOutput" style="height:240px;overflow:auto;white-space:pre-wrap;background:#080c12;border:1px solid var(--line);border-radius:8px;padding:10px;color:#94a3b8;font:12px/1.5 Inter,system-ui,sans-serif">Intelligence workspace ready. OpenRouter free models only. No paid fallback.\\nCore status: offline. Chat works independently.</div>
+     <div id="chatOutput__2" data-bind="chatOutput" style="height:240px;overflow:auto;white-space:pre-wrap;background:#080c12;border:1px solid var(--line);border-radius:8px;padding:10px;color:#94a3b8;font:12px/1.5 Inter,system-ui,sans-serif">Intelligence workspace ready. OpenRouter free models only. No paid fallback.\\nCore status: offline. Chat works independently.</div>
      <div style="margin-top:8px;font-size:11px;color:var(--muted)">Model: meta-llama/llama-3.1-8b-instruct:free · Free models only · No paid fallback</div>
     </article>
     <div class="viz-card">
      <div class="viz-title">Spectra Intelligence Core</div>
      <div class="viz-content">
-      <div class="orbital-viz" id="intelOrbital" data-state="idle">
+      <div class="orbital-viz" id="intelOrbital" data-bind="intelOrbital" data-state="idle">
        <div class="ring"></div>
        <div class="ring"></div>
        <div class="ring"></div>
@@ -358,26 +358,26 @@ tr:hover td{background:#1a2535}
       </div>
      </div>
      <div class="viz-status">
-      <span>Intelligence: <span class="val" id="intelStatus">Ready</span></span>
+      <span>Intelligence: <span class="val" id="intelStatus" data-bind="intelStatus">Ready</span></span>
       <span>Model: <span class="val">Free</span></span>
-      <span>Core: <span class="val" id="intelCore">Offline</span></span>
+      <span>Core: <span class="val" id="intelCore" data-bind="intelCore">Offline</span></span>
      </div>
     </article>
    </div>
   </div>
 
   <!-- SYSTEM VIEW -->
-  <div class="view" id="view-system">
+  <div class="view" id="view-system" data-bind="view-system">
    <div class="section"><h2>System health</h2><span class="sub">Service status and diagnostics</span></div>
    <div class="split">
     <article class="card">
-     <div class="pool"><span class="pool-label">Hummingbot paper API</span><b id="apiStatus" class="pill">Checking</b></div>
-     <div class="pool"><span class="pool-label">Spectra Core</span><b id="coreStatus" class="pill">Checking</b></div>
+     <div class="pool"><span class="pool-label">Hummingbot paper API</span><b id="apiStatus__2" data-bind="apiStatus" class="pill">Checking</b></div>
+     <div class="pool"><span class="pool-label">Spectra Core</span><b id="coreStatus__2" data-bind="coreStatus" class="pill">Checking</b></div>
      <div class="pool"><span class="pool-label">Execution connector</span><b class="pill good">kraken_paper_trade</b></div>
      <div class="pool"><span class="pool-label">Live execution</span><b class="pill good">Disabled</b></div>
      <div class="pool"><span class="pool-label">Desktop bind</span><b class="pill good">127.0.0.1 only</b></div>
      <div class="pool"><span class="pool-label">Paper-only mode</span><b class="pill good">Enabled</b></div>
-     <div class="hint" id="healthDetail" style="margin-top:16px">Waiting for local service health checks.</div>
+     <div class="hint" id="healthDetail__2" data-bind="healthDetail" style="margin-top:16px">Waiting for local service health checks.</div>
     </article>
     <article class="card">
      <div class="section" style="margin:0 0 8px"><h2>Engine controls</h2></div>
@@ -389,30 +389,30 @@ tr:hover td{background:#1a2535}
       <button class="button" data-action="update">Update release</button>
       <button class="button" data-action="doctor">Run diagnostics</button>
       <button class="button" data-action="backup">Back up ledger</button>
-      <button class="button" id="refresh">Refresh</button>
+      <button class="button" id="refresh__2" data-bind="refresh">Refresh</button>
      </div>
      <div style="margin-top:12px;font-size:11px;color:var(--muted)">Start/Restart/Once can initiate trading. Use with explicit authorization only.</div>
     </article>
    </div>
-   <div class="section"><h2>Core activity log</h2><button class="button" id="logs">Refresh logs</button></div>
-   <pre class="log" id="logPanel">Logs will appear here when the Core container is available.</pre>
+   <div class="section"><h2>Core activity log</h2><button class="button" id="logs__2" data-bind="logs">Refresh logs</button></div>
+   <pre class="log" id="logPanel__2" data-bind="logPanel">Logs will appear here when the Core container is available.</pre>
   </div>
 
   <!-- RECOVERY VIEW -->
-  <div class="view" id="view-recovery">
+  <div class="view" id="view-recovery" data-bind="view-recovery">
    <div class="section"><h2>Recovery status</h2><span class="sub">VCAP recovery and position recovery</span></div>
    <div class="grid">
-    <article class="card"><div class="metric-label">Active VCAP shards</div><div class="metric" id="shards">—</div><div class="hint">Maximum two per asset</div></article>
-    <article class="card"><div class="metric-label">Manual review</div><div class="metric" id="manualReview">—</div><div class="hint">Requires Architect review</div></article>
-    <article class="card"><div class="metric-label">Open lots</div><div class="metric" id="lots">—</div><div class="hint">Independently tracked lots</div></article>
+    <article class="card"><div class="metric-label">Active VCAP shards</div><div class="metric" id="shards__2" data-bind="shards">—</div><div class="hint">Maximum two per asset</div></article>
+    <article class="card"><div class="metric-label">Manual review</div><div class="metric" id="manualReview__2" data-bind="manualReview">—</div><div class="hint">Requires Architect review</div></article>
+    <article class="card"><div class="metric-label">Open lots</div><div class="metric" id="lots__2" data-bind="lots">—</div><div class="hint">Independently tracked lots</div></article>
     <article class="card"><div class="metric-label">VCAP status</div><div class="metric" style="font-size:14px">Disabled</div><div class="hint">VCAP recovery not yet enabled</div></article>
    </div>
-   <div class="section"><h2>Open positions</h2><span class="sub" id="positionCount">Awaiting ledger</span></div>
-   <article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Position ID</th><th>Status</th><th>Reference</th><th>Committed</th><th>Review</th></tr></thead><tbody id="positionRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
+   <div class="section"><h2>Open positions</h2><span class="sub" id="positionCount__2" data-bind="positionCount">Awaiting ledger</span></div>
+   <article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Position ID</th><th>Status</th><th>Reference</th><th>Committed</th><th>Review</th></tr></thead><tbody id="positionRows__2" data-bind="positionRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
   </div>
 
   <!-- SETTINGS VIEW -->
-  <div class="view" id="view-settings">
+  <div class="view" id="view-settings" data-bind="view-settings">
    <div class="section"><h2>Settings</h2><span class="sub">Application information and operating preferences</span></div>
    <div class="split">
     <article class="card">
@@ -435,18 +435,23 @@ tr:hover td{background:#1a2535}
    </div>
    <div class="section"><h2>First-run readiness</h2><span class="sub">Guided setup and system preparation</span></div>
    <article class="card">
-    <div id="readinessContent">Run readiness checks to verify local services, paper-only configuration, and Intelligence availability.</div>
-    <div style="margin-top:12px"><button class="button primary" id="runReadiness">Run readiness checks</button></div>
-    <div id="readinessResult" style="margin-top:12px;font-size:12px;color:var(--muted)"></div>
+    <div id="readinessContent" data-bind="readinessContent">Run readiness checks to verify local services, paper-only configuration, and Intelligence availability.</div>
+    <div style="margin-top:12px"><button class="button primary" id="runReadiness" data-bind="runReadiness">Run readiness checks</button></div>
+    <div id="readinessResult" data-bind="readinessResult" style="margin-top:12px;font-size:12px;color:var(--muted)"></div>
    </article>
   </div>
 
   <div class="footer">Spectra Finance Alpha 2.0 · local-only interface · paper trading only · never connect live exchange credentials · Where Intelligence Commands Capital</div>
  </main>
 </div>
-<div id="toast" class="toast"></div>
+<div id="toast" data-bind="toast" class="toast"></div>
 <script>
 const $=id=>document.getElementById(id);
+const $$=name=>document.querySelectorAll('[data-bind="'+name+'"]');
+const setText=(name,value)=>$$(name).forEach(e=>e.textContent=value);
+const setHTML=(name,value)=>$$(name).forEach(e=>e.innerHTML=value);
+const setClass=(name,value)=>$$(name).forEach(e=>e.className=value);
+const setDisabled=(name,value)=>$$(name).forEach(e=>e.disabled=value);
 const money=value=>{const n=Number(value??0);return Number.isFinite(n)?n.toLocaleString(undefined,{style:'currency',currency:'USD'}):'—'};
 const text=value=>value===undefined||value===null?'—':String(value);
 const esc=value=>text(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
@@ -460,93 +465,112 @@ function showView(name){
  const nav=document.querySelector('.nav-item[data-view="'+name+'"]');
  if(nav)nav.classList.add('active');
  const titles={overview:'Overview',portfolio:'Portfolio',markets:'Markets',capital:'Capital',intelligence:'Intelligence',system:'System',recovery:'Recovery',settings:'Settings'};
- $('viewTitle').textContent=titles[name]||'Overview';
+ setText('viewTitle', titles[name]||'Overview');
 }
 document.querySelectorAll('.nav-item').forEach(n=>n.addEventListener('click',()=>showView(n.dataset.view)));
 function renderStatus(data){
  const api=data.api||{},core=data.core||{},portfolio=core.portfolio||{},pools=portfolio.pools||{},initial=pools.INITIAL||{},recovery=pools.RECOVERY||{};
  const healthy=!!(api.online&&api.paper_flags_valid&&data.core_online&&data.paper_only);
  const offline=!data.core_online;
- $('healthDot').className='dot '+(healthy?'good':'bad');
- $('healthText').textContent=healthy?'Paper engine online':'Paper engine needs attention';
- $('apiStatus').textContent=api.online&&api.paper_flags_valid?'Online · paper':'Unavailable';
- $('apiStatus').className='pill '+(api.online&&api.paper_flags_valid?'good':'bad');
- $('coreStatus').textContent=data.core_online?'Online':'Unavailable';
- $('coreStatus').className='pill '+(data.core_online?'good':'bad');
- $('healthDetail').textContent=data.core_online?'All local safety checks passed.':(data.core_error?'Core is stopped or unavailable. Ledger values shown as Unavailable.':'Core container is not running.');
- $('initialAvailable').textContent=offline?'Unavailable':money(poolValue(initial,'available'));
- $('initialHint').textContent=offline?'Core offline':'Available of '+money(poolValue(initial,'budget'));
- $('recoveryAvailable').textContent=offline?'Unavailable':money(poolValue(recovery,'available'));
- $('recoveryHint').textContent=offline?'Core offline':'Available of '+money(poolValue(recovery,'budget'));
- $('realized').textContent=offline?'Unavailable':money(portfolio.realized_pnl_quote);
- $('positions').textContent=offline?'Unavailable':text(portfolio.open_positions);
- $('shards').textContent=offline?'Unavailable':text(portfolio.active_vcap_shards);
- $('manualReview').textContent=offline?'Unavailable':text(portfolio.manual_review_positions);
- $('lots').textContent=offline?'Unavailable':text(portfolio.open_lots);
- $('initialBudget').textContent=offline?'$6,250 configured':money(poolValue(initial,'budget'));
- $('initialReserved').textContent=offline?'Unavailable':money(poolValue(initial,'reserved'));
- $('initialSpent').textContent=offline?'Unavailable':money(poolValue(initial,'spent'));
- $('initialFree').textContent=offline?'Unavailable':money(poolValue(initial,'available'));
- $('recoveryBudget').textContent=offline?'$18,750 configured':money(poolValue(recovery,'budget'));
- $('recoveryReserved').textContent=offline?'Unavailable':money(poolValue(recovery,'reserved'));
- $('recoverySpent').textContent=offline?'Unavailable':money(poolValue(recovery,'spent'));
- $('recoveryFree').textContent=offline?'Unavailable':money(poolValue(recovery,'available'));
+ setClass('healthDot', 'dot '+(healthy?'good':'bad'));
+ setText('healthText', healthy?'Paper engine online':'Paper engine needs attention');
+ setText('apiStatus', api.online&&api.paper_flags_valid?'Online · paper':'Unavailable');
+ setClass('apiStatus', 'pill '+(api.online&&api.paper_flags_valid?'good':'bad'));
+ setText('coreStatus', data.core_online?'Online':'Unavailable');
+ setClass('coreStatus', 'pill '+(data.core_online?'good':'bad'));
+ setText('healthDetail', data.core_online?'All local safety checks passed.':(data.core_error?'Core is stopped or unavailable. Ledger values shown as Unavailable.':'Core container is not running.'));
+ setText('initialAvailable', offline?'Unavailable':money(poolValue(initial,'available')));
+ setText('initialHint', offline?'Core offline':'Available of '+money(poolValue(initial,'budget')));
+ setText('recoveryAvailable', offline?'Unavailable':money(poolValue(recovery,'available')));
+ setText('recoveryHint', offline?'Core offline':'Available of '+money(poolValue(recovery,'budget')));
+ setText('realized', offline?'Unavailable':money(portfolio.realized_pnl_quote));
+ setText('positions', offline?'Unavailable':text(portfolio.open_positions));
+ setText('shards', offline?'Unavailable':text(portfolio.active_vcap_shards));
+ setText('manualReview', offline?'Unavailable':text(portfolio.manual_review_positions));
+ setText('lots', offline?'Unavailable':text(portfolio.open_lots));
+ setText('initialBudget', offline?'$6,250 configured':money(poolValue(initial,'budget')));
+ setText('initialReserved', offline?'Unavailable':money(poolValue(initial,'reserved')));
+ setText('initialSpent', offline?'Unavailable':money(poolValue(initial,'spent')));
+ setText('initialFree', offline?'Unavailable':money(poolValue(initial,'available')));
+ setText('recoveryBudget', offline?'$18,750 configured':money(poolValue(recovery,'budget')));
+ setText('recoveryReserved', offline?'Unavailable':money(poolValue(recovery,'reserved')));
+ setText('recoverySpent', offline?'Unavailable':money(poolValue(recovery,'spent')));
+ setText('recoveryFree', offline?'Unavailable':money(poolValue(recovery,'available')));
  const positions=Array.isArray(core.positions)?core.positions:[];
- $('positionCount').textContent=positions.length+' ledger records';
- $('positionRows').innerHTML=offline?'<tr><td colspan="6">Core is stopped. Position data unavailable.</td></tr>':(positions.length?positions.slice(0,30).map(p=>'<tr><td>'+esc(p.asset_id)+'</td><td>'+esc(p.position_id)+'</td><td>'+esc(p.status)+'</td><td>'+esc(p.reference_price)+'</td><td>'+money(p.gross_committed)+'</td><td>'+(p.manual_review_required?'<span class="pill bad">Required</span>':'<span class="pill">No</span>')+'</td></tr>').join(''):'<tr><td colspan="6">No positions have been opened yet.</td></tr>');
- $('portfolioRows').innerHTML=$('positionRows').innerHTML;
- $('vizCore').textContent=data.core_online?'Online':'Offline';
- $('vizPositions').textContent=offline?'—':text(portfolio.open_positions);
+ setText('positionCount', positions.length+' ledger records');
+ setHTML('positionRows', offline?'<tr><td colspan="6">Core is stopped. Position data unavailable.</td></tr>':(positions.length?positions.slice(0,30).map(p=>'<tr><td>'+esc(p.asset_id)+'</td><td>'+esc(p.position_id)+'</td><td>'+esc(p.status)+'</td><td>'+esc(p.reference_price)+'</td><td>'+money(p.gross_committed)+'</td><td>'+(p.manual_review_required?'<span class="pill bad">Required</span>':'<span class="pill">No</span>')+'</td></tr>').join(''):'<tr><td colspan="6">No positions have been opened yet.</td></tr>'));
+ setHTML('portfolioRows', $('positionRows').innerHTML);
+ setText('vizCore', data.core_online?'Online':'Offline');
+ setText('vizPositions', offline?'—':text(portfolio.open_positions));
 }
 async function refresh(){
- $('refresh').disabled=true;
+ setDisabled('refresh', true);
  try{const r=await fetch('/api/status',{cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Status request failed');renderStatus(d)}
- catch(e){$('healthDot').className='dot bad';$('healthText').textContent='Desktop service online; engine status unavailable';$('healthDetail').textContent=e.message}
- finally{$('refresh').disabled=false}
+ catch(e){setClass('healthDot', 'dot bad');setText('healthText', 'Desktop service online; engine status unavailable');setText('healthDetail', e.message)}
+ finally{setDisabled('refresh', false)}
 }
 async function action(name){
  if(['stop','restart','once','update'].includes(name)&&!confirm(name==='once'?'Run one supervised paper-trading cycle?':name==='update'?'Back up the current paper ledger, update the Core/API branches, rebuild the paper-only stack and restart services?':'Run '+name+' on the paper-only engine?'))return;
  const buttons=[...document.querySelectorAll('[data-action]')];buttons.forEach(b=>b.disabled=true);notify('Running '+name+'…');
- try{const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:name})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||d.output||'Action failed');notify(name+' completed');if(d.output)$('logPanel').textContent=d.output;await refresh()}
+ try{const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:name})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||d.output||'Action failed');notify(name+' completed');if(d.output)setText('logPanel', d.output);await refresh()}
  catch(e){notify('Action failed: '+e.message)}
  finally{buttons.forEach(b=>b.disabled=false)}
 }
 document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>action(b.dataset.action)));
-$('refresh').addEventListener('click',refresh);
-$('logs').addEventListener('click',async()=>{try{const r=await fetch('/api/logs');const d=await r.json();$('logPanel').textContent=d.logs||'No logs available'}catch(e){notify(e.message)}});
+$$('refresh').forEach(e=>e.addEventListener('click',refresh));
+$$('logs').forEach(b=>b.addEventListener('click',async()=>{try{const r=await fetch('/api/logs');const d=await r.json();setText('logPanel', d.logs||'No logs available')}catch(e){notify(e.message)}}));
 let currentConv=null;
 async function loadConversations(){
  const r=await fetch('/api/conversations');const d=await r.json();
- const sel=$('convList');sel.innerHTML='<option value="">— new conversation —</option>';
- (d.conversations||[]).forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.title+' ('+new Date(c.updated_at*1000).toLocaleTimeString()+')';sel.appendChild(o)});
- if(currentConv)sel.value=currentConv;
+ $$('convList').forEach(sel=>{
+  sel.innerHTML='<option value="">\u2014 new conversation \u2014</option>';
+  (d.conversations||[]).forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.title+' ('+new Date(c.updated_at*1000).toLocaleTimeString()+')';sel.appendChild(o)});
+  if(currentConv)sel.value=currentConv;
+ });
 }
 async function loadMessages(convId){
  const r=await fetch('/api/conversations/'+convId+'/messages');const d=await r.json();
- const out=$('chatOutput');out.textContent='';
- (d.messages||[]).forEach(m=>{out.textContent+=(m.role==='user'?'You: ':'Spectra: ')+m.content+'\\n'});
- out.scrollTop=out.scrollHeight;
+ setText('chatOutput','');
+ (d.messages||[]).forEach(m=>{$$('chatOutput').forEach(e=>e.textContent+=(m.role==='user'?'You: ':'Spectra: ')+m.content+'\n')});
+ $$('chatOutput').forEach(e=>e.scrollTop=e.scrollHeight);
 }
-$('convList').addEventListener('change',async()=>{
- const v=$('convList').value;if(v){currentConv=v;await loadMessages(v)}
- else{currentConv=null;$('chatOutput').textContent='New conversation. Type a message to start.'}
-});
-$('newChat').addEventListener('click',async()=>{
+$$('convList').forEach(sel=>sel.addEventListener('change',async()=>{
+ const v=sel.value;if(v){currentConv=v;await loadMessages(v)}
+ else{currentConv=null;setText('chatOutput','New conversation. Type a message to start.')}
+}));
+$$('newChat').forEach(b=>b.addEventListener('click',async()=>{
  const r=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'New conversation'})});
- const d=await r.json();currentConv=d.id;await loadConversations();$('convList').value=d.id;$('chatOutput').textContent='New conversation started.'});
+ const d=await r.json();currentConv=d.id;await loadConversations();$$('convList').forEach(s=>s.value=d.id);setText('chatOutput','New conversation started.');
+}));
+function bindChatSend(btn){
+ btn.addEventListener('click',async()=>{
+  const input=btn.parentElement.querySelector('[data-bind="chatInput"]');
+  const msg=input?input.value.trim():'';if(!msg)return;
+  const out=btn.closest('.card').querySelector('[data-bind="chatOutput"]');
+  if(out)out.textContent+='\nYou: '+msg+'\n';input.value='';
+  const orb=document.getElementById('intelOrbital');
+  if(orb)orb.dataset.state='thinking';
+  setText('intelStatus','Thinking...');
+  try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg,conversation_id:currentConv})});const d=await r.json();if(d.conversation_id)currentConv=d.conversation_id;if(orb)orb.dataset.state='responding';setText('intelStatus','Responding...');if(out)out.textContent+='Spectra: '+(d.reply||d.error||'No response')+'\n';if(out)out.scrollTop=out.scrollHeight;await loadConversations();setTimeout(()=>{if(orb)orb.dataset.state='idle';setText('intelStatus','Ready')},1500)}
+  catch(e){if(orb)orb.dataset.state='unavailable';setText('intelStatus','Error');if(out)out.textContent+='Spectra: Error - '+e.message+'\n'}
+ });
+}
+$$('chatSend').forEach(bindChatSend);
+$$('chatInput').forEach(input=>input.addEventListener('keydown',e=>{if(e.key==='Enter'){const btn=e.target.closest('.card').querySelector('[data-bind="chatSend"]');if(btn)btn.click()}}));
+loadConversations();$('convList').value=d.id;setText('chatOutput', 'New conversation started.'}));
 $('chatSend').addEventListener('click',async()=>{
  const input=$('chatInput');const msg=input.value.trim();if(!msg)return;
  const out=$('chatOutput');out.textContent+='\\nYou: '+msg+'\\n';input.value='';
  const orb=document.getElementById('intelOrbital');
  if(orb)orb.dataset.state='thinking';
- $('intelStatus').textContent='Thinking…';
- try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg,conversation_id:currentConv})});const d=await r.json();if(d.conversation_id)currentConv=d.conversation_id;if(orb)orb.dataset.state='responding';$('intelStatus').textContent='Responding…';out.textContent+='Spectra: '+(d.reply||d.error||'No response')+'\\n';out.scrollTop=out.scrollHeight;await loadConversations();setTimeout(()=>{if(orb)orb.dataset.state='idle';$('intelStatus').textContent='Ready'},1500)}
- catch(e){if(orb)orb.dataset.state='unavailable';$('intelStatus').textContent='Error';out.textContent+='Spectra: Error — '+e.message+'\\n'}
+ setText('intelStatus', 'Thinking…');
+ try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg,conversation_id:currentConv})});const d=await r.json();if(d.conversation_id)currentConv=d.conversation_id;if(orb)orb.dataset.state='responding';setText('intelStatus', 'Responding…');out.textContent+='Spectra: '+(d.reply||d.error||'No response')+'\\n';out.scrollTop=out.scrollHeight;await loadConversations();setTimeout(()=>{if(orb)orb.dataset.state='idle';$('intelStatus').textContent='Ready'},1500)}
+ catch(e){if(orb)orb.dataset.state='unavailable';setText('intelStatus', 'Error');out.textContent+='Spectra: Error — '+e.message+'\\n'}
 });
 $('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')$('chatSend').click()});
 $('runReadiness').addEventListener('click',async()=>{
  try{const r=await fetch('/api/readiness');const d=await r.json();const ok=[d.api_online,d.paper_only,d.intelligence_configured,d.data_available];
-  $('readinessResult').innerHTML='Core: <b>'+d.core_status+'</b> · API: <b>'+(d.api_online?'online':'unavailable')+'</b> · Paper-only: <b>'+(d.paper_only?'verified':'check config')+'</b> · Intelligence: <b>'+(d.intelligence_configured?'configured':'requires OpenRouter API key')+'</b> · Data: <b>'+(d.data_available?'available':'unavailable')+'</b>';
+  setHTML('readinessResult', 'Core: <b>'+d.core_status+'</b> · API: <b>'+(d.api_online?'online':'unavailable')+'</b> · Paper-only: <b>'+(d.paper_only?'verified':'check config')+'</b> · Intelligence: <b>'+(d.intelligence_configured?'configured':'requires OpenRouter API key')+'</b> · Data: <b>'+(d.data_available?'available':'unavailable')+'</b>');
   if(d.core_status==='stopped'){$('readinessResult').innerHTML+='<br><span class="pill warn">Core stopped — start explicitly when ready</span>';}}
  catch(e){$('readinessResult').textContent='Readiness check failed: '+e.message}
 });

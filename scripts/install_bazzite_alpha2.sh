@@ -412,6 +412,16 @@ if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
 fi
 
+# Optional native desktop dependencies. The installer never forces GUI packages
+# into a headless environment; it reports a clear command when they are absent.
+if [[ -x "$CORE_DIR/.venv/bin/python" ]]; then
+  if ! "$CORE_DIR/.venv/bin/python" -c "import PyQt6, PyQt6.QtWebEngineWidgets" >/dev/null 2>&1; then
+    info "Native PyQt6 desktop dependencies are not installed; the browser-dashboard fallback will be used."
+    info "To enable the native desktop, install the optional extras in the Core venv:"
+    info "  $CORE_DIR/.venv/bin/python -m pip install 'PyQt6>=6.6,<7' 'PyQt6-WebEngine>=6.6,<7'"
+  fi
+fi
+
 UNIT_DIR="$HOME/.config/systemd/user"
 mkdir -p "$UNIT_DIR"
 cat > "$UNIT_DIR/spectra-alpha2.service" <<UNIT
