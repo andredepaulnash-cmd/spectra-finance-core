@@ -116,6 +116,54 @@ def make_client(handler, *, timeout=1):
 
 
 @pytest.mark.asyncio
+async def test_terminal_filled_without_trade_evidence_is_uncertain():
+    """FILLED with no matching trade must not be treated as confirmed no-fill."""
+    def handler(request):
+        if request.url.path == "/market-data/trading-pair/add":
+            return httpx.Response(200, json={"success": True})
+        if request.url.path == "/trading/orders":
+            return httpx.Response(201, json={"order_id": "paper-order-1", "status": "submitted"})
+        if request.url.path == "/trading/orders/search":
+            payload = order_payload()
+            payload["status"] = "FILLED"
+            return httpx.Response(200, json={"data": [payload]})
+        if request.url.path == "/trading/trades":
+            return httpx.Response(200, json={"data": []})
+        raise AssertionError(request.url.path)
+
+    governor = FakeGovernor()
+    client = make_client(handler, timeout=0.01)
+    with pytest.raises(ExecutionUncertain, match="no matching trade evidence"):
+        await client.submit_authorized_buy(governor, authorization(), order_body(), timeout_seconds=0.01)
+    assert not any(c[0] == "release" for c in governor.calls)
+    await client.close()
+
+
+@pytest.mark.asyncio
+async def test_canceled_without_trade_evidence_is_released():
+    """Only confirmed terminal no-fill statuses may release capital."""
+    def handler(request):
+        if request.url.path == "/market-data/trading-pair/add":
+            return httpx.Response(200, json={"success": True})
+        if request.url.path == "/trading/orders":
+            return httpx.Response(201, json={"order_id": "paper-order-1", "status": "submitted"})
+        if request.url.path == "/trading/orders/search":
+            payload = order_payload()
+            payload["status"] = "CANCELED"
+            return httpx.Response(200, json={"data": [payload]})
+        if request.url.path == "/trading/trades":
+            return httpx.Response(200, json={"data": []})
+        raise AssertionError(request.url.path)
+
+    governor = FakeGovernor()
+    client = make_client(handler, timeout=0.01)
+    result = await client.submit_authorized_buy(governor, authorization(), order_body(), timeout_seconds=0.01)
+    assert result.status == "CANCELED"
+    assert any(c[0] == "release" for c in governor.calls)
+    await client.close()
+
+
+@pytest.mark.asyncio
 async def test_authorized_market_buy_settles_with_matching_evidence():
     requests = []
 

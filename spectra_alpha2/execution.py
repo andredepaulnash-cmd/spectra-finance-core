@@ -19,6 +19,9 @@ LOGGER = logging.getLogger("spectra_alpha2.execution")
 
 
 TERMINAL_ORDER_STATES={"FILLED","CANCELED","CANCELLED","REJECTED","FAILED","EXPIRED"}
+# Only these statuses positively confirm that no fill occurred. A FILLED order
+# with no trade evidence is uncertain, never a confirmed no-fill.
+CONFIRMED_NO_FILL_ORDER_STATES={"CANCELED","CANCELLED","REJECTED","FAILED","EXPIRED"}
 PAPER_CONNECTOR="kraken_paper_trade"
 ZERO=Decimal("0")
 
@@ -375,6 +378,10 @@ class HummingbotPaperExecutionClient:
         quantity=sum((Decimal(str(item.get("amount","0"))) for item in fills),Decimal("0"))
         gross=sum((Decimal(str(item.get("amount","0")))*Decimal(str(item.get("price","0"))) for item in fills),Decimal("0"))
         if quantity<=0 or gross<=0:
+            if status not in CONFIRMED_NO_FILL_ORDER_STATES:
+                raise ExecutionUncertain(
+                    f"order status {status} has no matching trade evidence; reservation retained"
+                )
             governor.release_unfilled_reservation(authorization_id,confirmed_no_fill=True)
             return ExecutionResult(authorization_id,order_id,status,Decimal("0"),Decimal("0"),Decimal("0"))
         # Evidence-backed quantity checks.
@@ -546,6 +553,10 @@ class HummingbotPaperExecutionClient:
         quantity=sum((Decimal(str(item.get("amount","0"))) for item in fills),Decimal("0"))
         gross=sum((Decimal(str(item.get("amount","0")))*Decimal(str(item.get("price","0"))) for item in fills),Decimal("0"))
         if quantity<=0 or gross<=0:
+            if status not in CONFIRMED_NO_FILL_ORDER_STATES:
+                raise ExecutionUncertain(
+                    f"exit order status {status} has no matching trade evidence; exit quantity retained"
+                )
             governor.release_exit_authorization(authorization_id,confirmed_no_fill=True)
             return ExecutionResult(authorization_id,order_id,status,Decimal("0"),Decimal("0"),Decimal("0"))
         average_price=gross/quantity
