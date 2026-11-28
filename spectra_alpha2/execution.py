@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
+from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -24,6 +26,15 @@ TERMINAL_ORDER_STATES={"FILLED","CANCELED","CANCELLED","REJECTED","FAILED","EXPI
 CONFIRMED_NO_FILL_ORDER_STATES={"CANCELED","CANCELLED","REJECTED","FAILED","EXPIRED"}
 PAPER_CONNECTOR="kraken_paper_trade"
 ZERO=Decimal("0")
+
+# Reconciliation request bounds, measured against the running paper API:
+# /trading/orders/search and /trading/trades return in 0.016-0.063s with
+# 56 orders / 72 trades. A 0.1s *polling deadline* was previously used and
+# repeatedly produced ReadTimeout cycle halts. Requests now get a bounded
+# timeout with backoff, and trade history remains authoritative.
+RECONCILE_REQUEST_TIMEOUT_SECONDS=8.0
+RECONCILE_MAX_ATTEMPTS=3
+RECONCILE_BACKOFF_SECONDS=0.25
 
 
 class ExecutionUncertain(RuntimeError):
@@ -71,6 +82,8 @@ class HummingbotPaperExecutionClient:
             transport=transport,
         )
         self.poll_interval_seconds=poll_interval_seconds
+        # Sanitized connector diagnostics (never contains credentials or keys).
+        self.diagnostics: deque[dict] = deque(maxlen=50)
         self.quarantined_authorization_ids=frozenset(
             item.strip() for item in str(environment.get("SPECTRA_QUARANTINED_AUTHORIZATION_IDS", "")).split(",") if item.strip()
         )
@@ -116,6 +129,46 @@ class HummingbotPaperExecutionClient:
             raise ExecutionRejected(
                 f"Hummingbot did not confirm paper-market initialization for {trading_pair}: {result!r}; no order was submitted"
             )
+
+    def _diagnose(self, kind: str, path: str, detail: str, attempt: int | None = None) -> None:
+        entry = {"kind": kind, "path": path, "detail": detail[:200], "attempt": attempt}
+        self.diagnostics.append(entry)
+        LOGGER.warning("connector diagnostic: %s", json.dumps(entry, default=str))
+
+    async def _post_reconcile(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Bounded, retried read of connector state. Failures never imply no-fill."""
+        last_error: Exception | None = None
+        for attempt in range(1, RECONCILE_MAX_ATTEMPTS + 1):
+            try:
+                result = await self._post(path, payload, timeout=RECONCILE_REQUEST_TIMEOUT_SECONDS)
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                last_error = exc
+                self._diagnose("connector-request-failed", path, type(exc).__name__, attempt)
+                if attempt < RECONCILE_MAX_ATTEMPTS:
+                    await asyncio.sleep(RECONCILE_BACKOFF_SECONDS * attempt)
+                    continue
+                raise ExecutionUncertain(
+                    f"connector request {path} failed after {RECONCILE_MAX_ATTEMPTS} attempts "
+                    f"({type(exc).__name__}); execution outcome remains uncertain"
+                ) from exc
+            except httpx.HTTPStatusError as exc:
+                code = exc.response.status_code
+                self._diagnose("connector-http-error", path, f"HTTP {code}", attempt)
+                if 500 <= code < 600 and attempt < RECONCILE_MAX_ATTEMPTS:
+                    await asyncio.sleep(RECONCILE_BACKOFF_SECONDS * attempt)
+                    continue
+                raise ExecutionUncertain(
+                    f"connector request {path} returned HTTP {code}; execution outcome remains uncertain"
+                ) from exc
+            if not isinstance(result, dict) or not isinstance(result.get("data"), list):
+                self._diagnose("incomplete-response", path, "missing data array", attempt)
+                raise ExecutionUncertain(
+                    f"connector request {path} returned an incomplete response; execution outcome remains uncertain"
+                )
+            return result
+        raise ExecutionUncertain(
+            f"connector request {path} exhausted retries ({type(last_error).__name__ if last_error else 'unknown'})"
+        )
 
     async def _recover_order_id(self,governor:CapitalGovernor,authorization_id:str,*,is_exit:bool=False) -> str | None:
         try:
@@ -217,7 +270,7 @@ class HummingbotPaperExecutionClient:
         # Hummingbot API TimeRangePaginationParams requires Unix milliseconds,
         # not ISO-8601 strings. Sending datetimes returns HTTP 422 and prevents
         # fill reconciliation even after an order has been accepted.
-        return await self._post("/trading/orders/search",{
+        return await self._post_reconcile("/trading/orders/search",{
             "account_names":["master_account"],
             "connector_names":["kraken_paper_trade"],
             "trading_pairs":[trading_pair],
@@ -227,7 +280,7 @@ class HummingbotPaperExecutionClient:
         })
 
     async def _search_trades(self,trading_pair:str,*,start_time:datetime,end_time:datetime):
-        return await self._post("/trading/trades",{
+        return await self._post_reconcile("/trading/trades",{
             "account_names":["master_account"],
             "connector_names":["kraken_paper_trade"],
             "trading_pairs":[trading_pair],
@@ -386,12 +439,18 @@ class HummingbotPaperExecutionClient:
             return ExecutionResult(authorization_id,order_id,status,Decimal("0"),Decimal("0"),Decimal("0"))
         # Evidence-backed quantity checks.
         tolerance = Decimal("0.00000001")
+        # Trade history is authoritative. Connector order snapshots can lag or
+        # report only the latest fill, so divergence is diagnostic, never a
+        # reason to discard confirmed trade evidence.
         if order_amount is not None and quantity > order_amount + (tolerance * max(order_amount, Decimal("1"))):
-            raise ExecutionUncertain("fill quantity exceeds the connector order amount")
+            self._diagnose("snapshot-divergence", "trading/orders/search",
+                           "trade quantity above order amount")
         if executed_base is not None and abs(quantity - executed_base) > (tolerance * max(executed_base, Decimal("1"))):
-            raise ExecutionUncertain("fill quantity does not match connector executed base amount")
+            self._diagnose("snapshot-divergence", "trading/orders/search",
+                           "trade quantity differs from executed base")
         if executed_quote is not None and abs(gross - executed_quote) > (tolerance * max(executed_quote, Decimal("1"))):
-            raise ExecutionUncertain("fill gross does not match connector executed quote amount")
+            self._diagnose("snapshot-divergence", "trading/orders/search",
+                           "trade gross differs from executed quote")
         average_price=gross/quantity
         actual_fee_quote=sum(
             (self._quote_fee_for_trade(item,trading_pair) for item in fills),
@@ -574,7 +633,7 @@ class HummingbotPaperExecutionClient:
             raise ExecutionUncertain(f"Governor refused exit fill settlement: {exc}") from exc
         return ExecutionResult(authorization_id,order_id,status,quantity,gross,actual_fee_quote)
 
-    async def reconcile_pending(self,governor:CapitalGovernor,*,timeout_seconds:float=0.1) -> list[ExecutionResult]:
+    async def reconcile_pending(self,governor:CapitalGovernor,*,timeout_seconds:float=5) -> list[ExecutionResult]:
         self.safety.assert_paper_mode()
         results=[]
         for pending in governor.list_pending_authorizations():

@@ -55,6 +55,9 @@ def build_runtime():
         max_new_positions_per_cycle=config.max_new_positions_per_cycle,
         max_slippage_fraction=config.max_slippage_fraction,
         order_timeout_seconds=config.order_timeout_seconds,
+        pause_new_admissions=config.pause_new_admissions,
+        admission_pause_reason=config.admission_pause_reason,
+        reconcile_timeout_seconds=config.reconcile_timeout_seconds,
     )
     return config,governor,data_client,execution,supervisor
 
@@ -208,6 +211,12 @@ def _status() -> int:
         "paper_only":True,
         "live_execution":False,
         "target_positions":config.target_positions,
+        "admission_pause":{
+            "paused":config.pause_new_admissions,
+            "reason":config.admission_pause_reason,
+            "reconciliation_and_exits_continue":True,
+        },
+        "reconcile_timeout_seconds":config.reconcile_timeout_seconds,
         "positions":governor.list_positions(),
         "pending_authorizations":governor.list_pending_authorizations(),
         "portfolio":governor.snapshot(),

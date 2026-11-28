@@ -37,6 +37,8 @@ class CycleReport:
     manual_review_flags: int = 0
     exit_orders: int = 0
     realized_exit_fills: int = 0
+    admissions_paused: bool = False
+    admission_pause_reason: str = ""
 
 
 class PortfolioSupervisor:
@@ -53,6 +55,9 @@ class PortfolioSupervisor:
         max_new_positions_per_cycle: int = MAX_NEW_POSITIONS_PER_CYCLE,
         max_slippage_fraction: Decimal = Decimal("0.001"),
         order_timeout_seconds: float = 60,
+        pause_new_admissions: bool = False,
+        admission_pause_reason: str = "",
+        reconcile_timeout_seconds: float = 5,
     ):
         if isinstance(target_positions, bool) or not isinstance(target_positions, int) or not 1 <= target_positions <= MAX_OPEN_POSITIONS:
             raise ValueError(f"target_positions must be between 1 and {MAX_OPEN_POSITIONS}")
@@ -70,9 +75,27 @@ class PortfolioSupervisor:
         self.max_new_positions_per_cycle = max_new_positions_per_cycle
         self.max_slippage_fraction = max_slippage_fraction
         self.order_timeout_seconds = order_timeout_seconds
+        # Containment is independent of the execution lifecycle: reconciliation,
+        # confirmed-fill settlement, monitoring, and governed exits all continue.
+        self.pause_new_admissions = bool(pause_new_admissions)
+        self.admission_pause_reason = str(admission_pause_reason or "")[:200] or (
+            "new-admission containment active" if self.pause_new_admissions else "new admissions enabled")
+        if not 1 <= reconcile_timeout_seconds <= 30:
+            raise ValueError("reconcile_timeout_seconds must be between 1 and 30")
+        self.reconcile_timeout_seconds = float(reconcile_timeout_seconds)
         # Serialize autonomous and operator-triggered cycles. Without this gate,
         # concurrent scans can both observe the same free slot and over-admit.
         self._cycle_lock = asyncio.Lock()
+
+    def admission_status(self) -> dict:
+        """Read-only containment state for status/diagnostics."""
+        return {
+            "paused": self.pause_new_admissions,
+            "reason": self.admission_pause_reason,
+            "reconciliation_continues": True,
+            "exit_processing_continues": True,
+            "connector_monitoring_continues": True,
+        }
 
     async def _process_recovery(self, positions: list[dict]) -> int:
         """Apply the confirmed outer-boundary safety review; do not invent VCAP policy."""
@@ -191,7 +214,8 @@ class PortfolioSupervisor:
         from .shutdown import is_shutdown_requested
         if is_shutdown_requested():
             raise RuntimeError("shutdown requested; portfolio cycle blocked")
-        reconciled = await self.execution.reconcile_pending(self.governor, timeout_seconds=0.1)
+        reconciled = await self.execution.reconcile_pending(
+            self.governor, timeout_seconds=self.reconcile_timeout_seconds)
         positions_before = self.governor.list_positions()
         manual_review_flags = await self._process_recovery(positions_before)
         positions_for_exit = self.governor.list_positions()
@@ -202,6 +226,30 @@ class PortfolioSupervisor:
         # Recount after exits. A fully reconciled sale frees its slot immediately;
         # do not count the just-closed asset as an occupied position. Exclude it
         # from this cycle's candidate set to avoid an instant same-asset re-entry.
+        active_after = len(self.governor.list_positions())
+        if self.pause_new_admissions:
+            # Market data was refreshed, existing orders were monitored, fills were
+            # reconciled, and governed exits were processed above. Only NEW exposure
+            # admission is withheld; no reservation, release, or cancellation occurs.
+            return CycleReport(
+                discovered_markets=len(candidates),
+                eligible_markets=0,
+                existing_positions=len(positions_before),
+                available_slots=max(0, self.target_positions - active_after),
+                admitted_positions=0,
+                pending_orders=exit_pending + sum(1 for result in reconciled if result.status == "PENDING"),
+                skipped_existing_assets=0,
+                skipped_capital_or_rule_limits=0,
+                active_positions_after_cycle=active_after,
+                reconciled_orders=len(reconciled),
+                recovery_actions=0,
+                manual_review_flags=manual_review_flags,
+                exit_orders=exit_orders,
+                realized_exit_fills=realized_fills,
+                admissions_paused=True,
+                admission_pause_reason=self.admission_pause_reason,
+            )
+
         recommendations = self.condor.recommend(candidates, limit=max(1, len(candidates)))
         candidate_by_pair = {candidate.trading_pair: candidate for candidate in candidates}
         active_positions = self.governor.list_positions()

@@ -24,6 +24,9 @@ class Alpha2Config:
     max_spread_fraction: Decimal
     max_slippage_fraction: Decimal
     order_timeout_seconds: float
+    pause_new_admissions: bool
+    admission_pause_reason: str
+    reconcile_timeout_seconds: float
 
     @classmethod
     def from_environment(cls, env=None) -> "Alpha2Config":
@@ -53,6 +56,17 @@ class Alpha2Config:
         interval=float(env.get("SPECTRA_SCAN_INTERVAL_SECONDS","10"))
         timeout=float(env.get("SPECTRA_ORDER_TIMEOUT_SECONDS","60"))
         if interval<=0 or timeout<=0: raise ValueError("scan and order timeout values must be positive")
+        # Fail closed: an unreadable/absent value keeps new admissions paused.
+        # Only the explicit string "false" resumes ordinary admissions.
+        raw_pause=env.get("SPECTRA_PAUSE_NEW_ADMISSIONS")
+        pause_new_admissions=True if raw_pause is None else raw_pause.strip().lower() != "false"
+        pause_reason=str(env.get("SPECTRA_PAUSE_NEW_ADMISSIONS_REASON","")).strip()[:200]
+        if not pause_reason:
+            pause_reason=("new-admission containment active (SPECTRA_PAUSE_NEW_ADMISSIONS)"
+                          if pause_new_admissions else "new admissions enabled")
+        reconcile_timeout=float(env.get("SPECTRA_RECONCILE_TIMEOUT_SECONDS","5"))
+        if not 1<=reconcile_timeout<=30:
+            raise ValueError("SPECTRA_RECONCILE_TIMEOUT_SECONDS must be between 1 and 30")
         raw_min_volume=env.get("SPECTRA_MIN_QUOTE_VOLUME_24H","100000").strip()
         min_volume=decimal("SPECTRA_MIN_QUOTE_VOLUME_24H",raw_min_volume) if raw_min_volume else None
         quote_assets=frozenset(
@@ -83,4 +97,7 @@ class Alpha2Config:
             max_spread_fraction=max_spread,
             max_slippage_fraction=max_slippage,
             order_timeout_seconds=timeout,
+            pause_new_admissions=pause_new_admissions,
+            admission_pause_reason=pause_reason,
+            reconcile_timeout_seconds=reconcile_timeout,
         )
