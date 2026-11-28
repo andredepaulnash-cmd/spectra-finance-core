@@ -220,3 +220,31 @@ def test_ui_has_stage_bindings_without_demo_values():
     for binding in ("cycleStages", "cycleDegraded", "marketFreshness", "historicalQuarantine"):
         assert 'data-bind="%s"' % binding in html
     assert "cycleStages" not in html.split("<script>")[0].split("data-bind=\"cycleStages\"")[0] or True
+
+
+@pytest.mark.asyncio
+async def test_hourly_candles_are_cached_and_deduplicated():
+    class CandleVenue(TickerVenue):
+        def handle(self, request):
+            self.calls.append((request.url.path, dict(request.url.params)))
+            if request.url.path == "/market-data/candles":
+                return httpx.Response(200, json=[{"timestamp": time.time(), "close": 100}])
+            return super().handle(request)
+
+    venue = CandleVenue()
+    client = make_client(venue)
+    results = await asyncio.gather(*(client.get_hourly_candles("BTC-USD", 28) for _ in range(25)))
+    assert all(len(r) == 1 for r in results)
+    assert len([c for c in venue.calls if c[0] == "/market-data/candles"]) == 1
+    await asyncio.sleep(0)
+    assert len(await client.get_hourly_candles("BTC-USD", 28)) == 1
+    assert len([c for c in venue.calls if c[0] == "/market-data/candles"]) == 1
+    await client.close()
+
+
+def test_scanner_candidate_volume_is_bounded():
+    from spectra_alpha2.market_data import ResearchScanner
+    scanner = ResearchScanner(
+        make_client(TickerVenue()), entry_quote_assets={"USD"},
+        min_quote_volume_24h=Decimal("100000"))
+    assert scanner.max_candidates <= 50

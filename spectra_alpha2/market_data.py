@@ -77,6 +77,9 @@ class HummingbotPaperDataClient:
         self._rules_cache: dict = {"at": 0.0, "value": None}
         self._tickers_task: asyncio.Task | None = None
         self._rules_task: asyncio.Task | None = None
+        self._candle_cache: dict[tuple[str, int], tuple[float, list]] = {}
+        self._candle_tasks: dict[tuple[str, int], asyncio.Task] = {}
+        self.candle_cache_ttl_seconds = 300.0
         self.market_data_diagnostics: dict = {}
 
     async def _get(self, path: str, **kwargs: Any) -> Any:
@@ -85,9 +88,9 @@ class HummingbotPaperDataClient:
         response.raise_for_status()
         return response.json()
 
-    async def _post(self, path: str, payload: dict[str, Any]) -> Any:
+    async def _post(self, path: str, payload: dict[str, Any], *, timeout: float | None = None) -> Any:
         self.safety.assert_paper_mode()
-        response = await self._client.post(path, json=payload)
+        response = await self._client.post(path, json=payload, timeout=timeout)
         response.raise_for_status()
         return response.json()
 
@@ -160,8 +163,8 @@ class HummingbotPaperDataClient:
             {"connector_name": PAPER_CONNECTOR, "trading_pair": trading_pair, "depth": depth},
         )
 
-    async def get_hourly_candles(self, trading_pair: str, max_records: int = 28) -> list[dict[str, Any]]:
-        """Read public Kraken hourly candles; this is data-only, never an execution connector."""
+    async def _fetch_hourly_candles(self, key: tuple[str, int]) -> list[dict[str, Any]]:
+        trading_pair, max_records = key
         result = await self._post(
             "/market-data/candles",
             {
@@ -170,10 +173,28 @@ class HummingbotPaperDataClient:
                 "interval": "1h",
                 "max_records": max_records,
             },
+            timeout=10,
         )
         if not isinstance(result, list):
             raise RuntimeError("Kraken hourly candle response is not a list")
+        self._candle_cache[key] = (time.monotonic(), result)
         return result
+
+    async def get_hourly_candles(self, trading_pair: str, max_records: int = 28) -> list[dict[str, Any]]:
+        """Read public Kraken candles with per-pair caching and request dedup."""
+        key = (trading_pair, max_records)
+        cached = self._candle_cache.get(key)
+        if cached is not None and time.monotonic() - cached[0] < self.candle_cache_ttl_seconds:
+            return cached[1]
+        task = self._candle_tasks.get(key)
+        if task is None or task.done():
+            task = asyncio.create_task(self._fetch_hourly_candles(key))
+            self._candle_tasks[key] = task
+        try:
+            return await task
+        except Exception:
+            self._candle_tasks.pop(key, None)
+            raise
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -192,7 +213,9 @@ class ResearchScanner:
         min_change_24h_fraction: Decimal = Decimal("-Infinity"),
         max_ticker_age_seconds: int = 60,
         max_book_concurrency: int = 8,
-        max_candidates: int = 250,
+        # Bounded candidate volume: an unbounded burst of candle requests against
+        # the public Kraken feed produced 504 timeouts and stalled the cycle.
+        max_candidates: int = 50,
         change_cache_ttl_seconds: int = 300,
         clock=time.time,
     ):
