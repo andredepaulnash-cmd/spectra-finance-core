@@ -16,23 +16,41 @@
   --glow-violet:0 0 20px #8b5cf630;--glow-cyan:0 0 20px #22d3ee20;
 }
 *{box-sizing:border-box;margin:0;padding:0}
+.layout{display:flex;min-height:100vh}
+.sidebar{width:200px;min-width:200px;background:var(--panel);border-right:1px solid var(--line);padding:20px 0;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow-y:auto}
+.sidebar-brand{padding:0 16px 20px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.sidebar-brand .mark{width:36px;height:36px;margin-bottom:8px}
+.sidebar-brand .name{font-size:13px;font-weight:750;letter-spacing:-.02em;color:var(--silver)}
+.sidebar-brand .motto{font-size:9px;color:var(--violet);letter-spacing:.05em;margin-top:2px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:10px 16px;cursor:pointer;color:var(--muted);font-size:12px;font-weight:600;transition:all .15s;border-left:3px solid transparent}
+.nav-item:hover{color:var(--text);background:var(--panel2)}
+.nav-item.active{color:var(--cyan);background:#1a2535;border-left-color:var(--cyan)}
+.nav-item .nav-icon{width:18px;text-align:center;font-size:14px}
+.main-content{flex:1;min-width:0;padding:24px 28px 48px;max-width:1120px}
+.view{display:none}.view.active{display:block}
+@media(max-width:900px){.sidebar{width:60px;min-width:60px}.sidebar-brand .name,.sidebar-brand .motto,.nav-item span:not(.nav-icon){display:none}.nav-item{justify-content:center;padding:10px 0}.main-content{padding:16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.split{grid-template-columns:1fr}}
 body{min-height:100vh;background:radial-gradient(ellipse 800px 400px at 80% -10%,#1a1033 0%,transparent 60%),radial-gradient(ellipse 600px 300px at 10% 110%,#0d1a2a 0%,transparent 60%),var(--bg);color:var(--text);font:14px/1.5 "Inter",ui-sans-serif,system-ui,-apple-system,sans-serif;overflow-x:hidden}
-main{max-width:1320px;margin:0 auto;padding:24px 28px 48px}
-
-/* Header */
+.layout{display:flex;min-height:100vh}
+.sidebar{width:200px;min-width:200px;background:var(--panel);border-right:1px solid var(--line);padding:20px 0;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow-y:auto}
+.sidebar-brand{padding:0 16px 20px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.sidebar-brand .mark{width:36px;height:36px;margin-bottom:8px}
+.sidebar-brand .name{font-size:13px;font-weight:750;letter-spacing:-.02em;color:var(--silver)}
+.sidebar-brand .motto{font-size:9px;color:var(--violet);letter-spacing:.05em;margin-top:2px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:10px 16px;cursor:pointer;color:var(--muted);font-size:12px;font-weight:600;transition:all .15s;border-left:3px solid transparent}
+.nav-item:hover{color:var(--text);background:var(--panel2)}
+.nav-item.active{color:var(--cyan);background:#1a2535;border-left-color:var(--cyan)}
+.nav-item .nav-icon{width:18px;text-align:center;font-size:14px}
+.main-content{flex:1;min-width:0;padding:24px 28px 48px;max-width:1120px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:16px}
-.orbital-mark{width:52px;height:52px;position:relative;flex-shrink:0}
-.orbital-mark svg{width:100%;height:100%}
+.orbital-mark{width:46px;height:46px;flex-shrink:0}
 .brand-text .eyebrow{color:var(--violet);font-size:10px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;margin-bottom:2px}
-.brand-text .title{font-size:22px;font-weight:750;letter-spacing:-.03em;line-height:1.1}
+.brand-text .title{font-size:20px;font-weight:750;letter-spacing:-.03em;line-height:1.1}
 .brand-text .sub{color:var(--muted);font-size:11px;margin-top:2px}
 .status-pill{display:flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:12px;font-weight:500}
 .status-dot{width:8px;height:8px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 3px #fbbf2420;transition:all .3s}
 .status-dot.good{background:var(--good);box-shadow:0 0 0 3px #34d39920}
 .status-dot.bad{background:var(--bad);box-shadow:0 0 0 3px #f8717120}
-
-/* Safety banner */
 .safety{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 18px;margin:0 0 20px;border:1px solid #3b2f5e;border-radius:12px;background:linear-gradient(90deg,#1a1530,#141922)}
 .safety-left{display:flex;align-items:center;gap:10px}
 .safety-icon{width:20px;height:20px;border-radius:6px;background:linear-gradient(135deg,#8b5cf6,#22d3ee);display:grid;place-items:center;color:#fff;font-size:11px;font-weight:900}
@@ -42,8 +60,6 @@ main{max-width:1320px;margin:0 auto;padding:24px 28px 48px}
 .pill.good{color:var(--good);border-color:#1e4a3a;background:#0f2a22}
 .pill.bad{color:var(--bad);border-color:#4a1e1e;background:#2a1515}
 .pill.warn{color:var(--warn);border-color:#4a3a1e;background:#2a2215}
-
-/* Grid */
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .card{background:linear-gradient(160deg,var(--panel),#12181f);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0;position:relative;overflow:hidden}
 .card::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--violet),transparent);opacity:.4}
@@ -52,19 +68,9 @@ main{max-width:1320px;margin:0 auto;padding:24px 28px 48px}
 .metric{font-size:24px;font-weight:750;letter-spacing:-.04em;margin-top:6px;font-variant-numeric:tabular-nums}
 .metric.small{font-size:18px}
 .hint{font-size:11px;color:var(--dim);margin-top:4px}
-
-/* Sections */
-.tabs{display:flex;gap:4px;margin:0 0 20px;padding:4px;background:var(--panel);border-radius:12px;border:1px solid var(--line)}
-.tab{flex:1;padding:10px 16px;border:none;border-radius:8px;background:transparent;color:var(--muted);font:600 12px/1 Inter,system-ui,sans-serif;cursor:pointer;transition:all .15s;text-align:center}
-.tab:hover{color:var(--text);background:var(--panel2)}
-.tab.active{background:linear-gradient(135deg,#6d28d9,#7c3aed);color:#f5f3ff}
-.tab-content{display:none}
-.tab-content.active{display:block}
 .section{display:flex;align-items:center;justify-content:space-between;margin:24px 0 10px;gap:12px}
 .section h2{font-size:14px;margin:0;letter-spacing:-.01em;font-weight:700;color:var(--silver)}
 .section .sub{color:var(--muted);font-size:11px}
-
-/* Buttons */
 .actions{display:flex;flex-wrap:wrap;gap:8px}
 .button{border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);padding:9px 14px;font:600 11px/1.2 "Inter",system-ui,sans-serif;cursor:pointer;transition:all .15s}
 .button:hover{border-color:#5a6a7f;background:#26364a}
@@ -73,14 +79,10 @@ main{max-width:1320px;margin:0 auto;padding:24px 28px 48px}
 .button.danger{border-color:#7f1d1d;color:#fca5a5}
 .button:disabled{opacity:.4;cursor:wait}
 .button.warn{border-color:#78350f;color:#fcd34d}
-
-/* Split layout */
 .split{display:grid;grid-template-columns:1.1fr .9fr;gap:12px;margin-bottom:16px}
 .pool{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
 .pool:last-child{border:0}.pool b{font-variant-numeric:tabular-nums}
 .pool-label{color:var(--muted);font-size:12px}
-
-/* Table */
 .table-wrap{overflow:auto;border-radius:12px;border:1px solid var(--line)}
 table{width:100%;border-collapse:collapse;font-size:12px}
 th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -88,11 +90,7 @@ th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;le
 td{font-variant-numeric:tabular-nums}
 tr:last-child td{border-bottom:0}
 tr:hover td{background:#1a2535}
-
-/* Log */
 .log{height:200px;overflow:auto;white-space:pre-wrap;background:#080c12;border:1px solid var(--line);border-radius:10px;padding:12px;color:#94a3b8;font:11px/1.5 "JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace}
-
-/* Visualization area */
 .viz-card{background:linear-gradient(160deg,var(--panel),#0e1319);border:1px solid var(--line);border-radius:14px;padding:20px;min-height:200px;position:relative;overflow:hidden}
 .viz-card::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--violet),var(--cyan),transparent);opacity:.6}
 .viz-title{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin-bottom:12px}
@@ -107,152 +105,294 @@ tr:hover td{background:#1a2535}
 .viz-offline{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:160px;color:var(--muted);text-align:center}
 .viz-offline .icon{font-size:32px;margin-bottom:8px;opacity:.5}
 .viz-offline .msg{font-size:13px;color:var(--dim)}
-
-/* Animation */
 @keyframes orbit{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
 @keyframes pulse{0%,100%{opacity:.6}50%{opacity:1}}
 @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 .card{animation:fadeIn .3s ease-out}
 @media(prefers-reduced-motion:reduce){.orbital-viz .ring{animation:none}.card{animation:none}}
-
-/* Footer */
 .footer{color:var(--muted);font-size:11px;text-align:center;margin-top:28px;padding-top:16px;border-top:1px solid var(--line)}
 .toast{position:fixed;right:20px;bottom:20px;max-width:380px;background:#1e293b;border:1px solid #334155;padding:12px 16px;border-radius:12px;box-shadow:0 12px 40px #0008;display:none;z-index:100}
 .toast.show{display:block;animation:fadeIn .2s ease-out}
-
-/* Responsive */
+.view{display:none}.view.active{display:block}
 @media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.split{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}.orbital-viz{width:140px;height:140px}}
 @media(max-width:500px){main{padding:16px 12px}.grid{gap:8px}.card{padding:12px}.metric{font-size:20px}.title{font-size:18px}.section{align-items:flex-start;flex-direction:column}}
 </style>
 </head>
 <body>
-<main>
-<header class="top">
- <div class="brand">
-  <div class="orbital-mark">
-   <svg viewBox="0 0 52 52" xmlns="http://www.w3.org/2000/svg">
-    <defs><linearGradient id="og" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
-    <circle cx="26" cy="26" r="22" fill="none" stroke="url(#og)" stroke-width="1.5" opacity=".4"/>
-    <circle cx="26" cy="26" r="14" fill="none" stroke="#8b5cf6" stroke-width="1" opacity=".6"/>
-    <circle cx="26" cy="26" r="6" fill="none" stroke="#22d3ee" stroke-width="1" opacity=".8"/>
-    <text x="26" y="34" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="24" fill="#e2e8f0">S</text>
-    <circle cx="48" cy="26" r="2.5" fill="#22d3ee"/>
-   </svg>
+<div class="layout">
+ <nav class="sidebar">
+  <div class="sidebar-brand">
+   <div class="orbital-mark">
+    <svg viewBox="0 0 52 52" xmlns="http://www.w3.org/2000/svg">
+     <defs><linearGradient id="og" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
+     <circle cx="26" cy="26" r="22" fill="none" stroke="url(#og)" stroke-width="1.5" opacity=".4"/>
+     <circle cx="26" cy="26" r="14" fill="none" stroke="#8b5cf6" stroke-width="1" opacity=".6"/>
+     <circle cx="26" cy="26" r="6" fill="none" stroke="#22d3ee" stroke-width="1" opacity=".8"/>
+     <text x="26" y="34" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="24" fill="#e2e8f0">S</text>
+     <circle cx="48" cy="26" r="2.5" fill="#22d3ee"/>
+    </svg>
+   </div>
+   <div class="name">Spectra Finance</div>
+   <div class="motto">Where Intelligence Commands Capital.</div>
   </div>
-  <div class="brand-text">
-   <div class="eyebrow">Spectra Finance</div>
-   <div class="title">Alpha 2.0 Command Center</div>
-   <div class="sub">AI-Driven Financial &amp; Capital Management</div>
+  <div class="nav-item active" data-view="overview"><span class="nav-icon">◆</span> Overview</div>
+  <div class="nav-item" data-view="portfolio"><span class="nav-icon"> </span> Portfolio</div>
+  <div class="nav-item" data-view="markets"><span class="nav-icon"> </span> Markets</div>
+  <div class="nav-item" data-view="capital"><span class="nav-icon"> </span> Capital</div>
+  <div class="nav-item" data-view="intelligence"><span class="nav-icon"> </span> Intelligence</div>
+  <div class="nav-item" data-view="system"><span class="nav-icon"> </span> System</div>
+  <div class="nav-item" data-view="recovery"><span class="nav-icon"> </span> Recovery</div>
+ </nav>
+ <main>
+  <header class="top">
+   <div class="brand">
+    <div class="brand-text">
+     <div class="eyebrow">Spectra Finance</div>
+     <div class="title" id="viewTitle">Overview</div>
+     <div class="sub">AI-Driven Financial &amp; Capital Management</div>
+    </div>
+   </div>
+   <div class="status-pill">
+    <span id="healthDot" class="status-dot"></span>
+    <span id="healthText">Connecting to paper engine…</span>
+   </div>
+  </header>
+
+  <section class="safety">
+   <div class="safety-left">
+    <div class="safety-icon">S</div>
+    <div><strong>Paper trading only</strong><br><span>Kraken public market data · simulated execution · no exchange credentials · live execution disabled</span></div>
+   </div>
+   <span class="pill good">LIVE EXECUTION DISABLED</span>
+  </section>
+
+  <!-- OVERVIEW VIEW -->
+  <div class="view active" id="view-overview">
+   <div class="grid">
+    <article class="card"><div class="metric-label">Configured paper equity</div><div class="metric">$25,000</div><div class="hint">Simulated account base (not verified balance)</div></article>
+    <article class="card"><div class="metric-label">Initial-entry pool</div><div class="metric" id="initialAvailable">$6,250</div><div class="hint" id="initialHint">Configured allocation</div></article>
+    <article class="card"><div class="metric-label">VCAP recovery pool</div><div class="metric" id="recoveryAvailable">$18,750</div><div class="hint" id="recoveryHint">Configured allocation</div></article>
+    <article class="card"><div class="metric-label">Realized P&amp;L</div><div class="metric" id="realized">$0.00</div><div class="hint" id="realizedHint">Confirmed and reconciled only</div></article>
+   </div>
+   <div class="section"><h2>Capital intelligence</h2><span class="sub">Allocation, exposure, and position capacity</span></div>
+   <div class="split">
+    <article class="card">
+     <div class="pool"><span class="pool-label">Initial budget</span><b id="initialBudget">$6,250.00</b></div>
+     <div class="pool"><span class="pool-label">Initial reserved</span><b id="initialReserved">—</b></div>
+     <div class="pool"><span class="pool-label">Initial spent</span><b id="initialSpent">—</b></div>
+     <div class="pool"><span class="pool-label">Initial available</span><b id="initialFree">—</b></div>
+     <div class="pool"><span class="pool-label">Recovery budget</span><b id="recoveryBudget">$18,750.00</b></div>
+     <div class="pool"><span class="pool-label">Recovery reserved</span><b id="recoveryReserved">—</b></div>
+     <div class="pool"><span class="pool-label">Recovery spent</span><b id="recoverySpent">—</b></div>
+     <div class="pool"><span class="pool-label">Recovery available</span><b id="recoveryFree">—</b></div>
+    </article>
+    <div class="viz-card">
+     <div class="viz-title">System state visualization</div>
+     <div class="viz-content">
+      <div class="orbital-viz">
+       <div class="ring" style="width:180px;height:180px;top:0;left:0"></div>
+       <div class="ring" style="width:120px;height:120px;top:30px;left:30px"></div>
+       <div class="ring" style="width:60px;height:60px;top:60px;left:60px"></div>
+       <div class="core">S</div>
+      </div>
+     </div>
+     <div class="viz-status">
+      <span>Core: <span class="val" id="vizCore">Offline</span></span>
+      <span>Positions: <span class="val" id="vizPositions">—</span> / 50</span>
+      <span>Target: <span class="val">50</span> · Max: <span class="val">74</span></span>
+     </div>
+    </div>
+   </div>
+   <div class="section"><h2>Engine controls</h2><div class="actions">
+    <button class="button primary" data-action="start">Start engine</button>
+    <button class="button" data-action="stop">Stop engine</button>
+    <button class="button" data-action="restart">Restart</button>
+    <button class="button primary" data-action="once">Run one paper cycle</button>
+    <button class="button" data-action="update">Update release</button>
+    <button class="button" data-action="doctor">Run diagnostics</button>
+    <button class="button" data-action="backup">Back up ledger</button>
+    <button class="button" id="refresh">Refresh</button>
+   </div></div>
+   <div class="grid">
+    <article class="card"><div class="metric-label">Open positions</div><div class="metric" id="positions">—</div><div class="hint">Target: 50 · Hard maximum: 74</div></article>
+    <article class="card"><div class="metric-label">Active VCAP shards</div><div class="metric" id="shards">—</div><div class="hint">Maximum two per asset</div></article>
+    <article class="card"><div class="metric-label">Manual review</div><div class="metric" id="manualReview">—</div><div class="hint">Requires Architect review</div></article>
+    <article class="card"><div class="metric-label">Open lots</div><div class="metric" id="lots">—</div><div class="hint">Independently tracked lots</div></article>
+   </div>
+   <div class="section"><h2>System health</h2><span class="sub">Service status and diagnostics</span></div>
+   <div class="split">
+    <article class="card">
+     <div class="pool"><span class="pool-label">Hummingbot paper API</span><b id="apiStatus" class="pill">Checking</b></div>
+     <div class="pool"><span class="pool-label">Spectra Core</span><b id="coreStatus" class="pill">Checking</b></div>
+     <div class="pool"><span class="pool-label">Execution connector</span><b class="pill good">kraken_paper_trade</b></div>
+     <div class="pool"><span class="pool-label">Live execution</span><b class="pill good">Disabled</b></div>
+     <div class="pool"><span class="pool-label">Desktop bind</span><b class="pill good">127.0.0.1 only</b></div>
+     <div class="hint" id="healthDetail" style="margin-top:16px">Waiting for local service health checks.</div>
+    </article>
+    <article class="card">
+     <div class="section" style="margin:0 0 8px"><h2>Spectra Intelligence</h2></div>
+     <div style="display:flex;gap:8px;margin-bottom:8px">
+      <select id="convList" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif;min-width:180px">
+       <option value="">— new conversation —</option>
+      </select>
+      <input id="chatInput" type="text" placeholder="Ask Spectra about portfolio, markets, or system status…" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif">
+      <button class="button primary" id="chatSend">Send</button>
+      <button class="button" id="newChat" style="font-size:10px;padding:4px 8px">New</button>
+     </div>
+     <div id="chatOutput" style="height:140px;overflow:auto;white-space:pre-wrap;background:#080c12;border:1px solid var(--line);border-radius:8px;padding:10px;color:#94a3b8;font:11px/1.5 Inter,system-ui,sans-serif">Intelligence workspace ready. OpenRouter free models only. No paid fallback.</div>
+    </article>
+   </div>
+   <div class="section"><h2>Open positions</h2><span class="sub" id="positionCount">Awaiting ledger</span></div>
+   <article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Position ID</th><th>Status</th><th>Reference</th><th>Committed</th><th>Review</th></tr></thead><tbody id="positionRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
+   <div class="section"><h2>Core activity log</h2><button class="button" id="logs">Refresh logs</button></div>
+   <pre class="log" id="logPanel">Logs will appear here when the Core container is available.</pre>
   </div>
- </div>
- <div class="status-pill">
-  <span id="healthDot" class="status-dot"></span>
-  <span id="healthText">Connecting to paper engine…</span>
- </div>
-</header>
 
-<section class="safety">
- <div class="safety-left">
-  <div class="safety-icon">S</div>
-  <div><strong>Paper trading only</strong><br><span>Kraken public market data · simulated execution · no exchange credentials · live execution disabled</span></div>
- </div>
- <span class="pill good">LIVE EXECUTION DISABLED</span>
-</section>
+  <!-- PORTFOLIO VIEW -->
+  <div class="view" id="view-portfolio">
+   <div class="section"><h2>Portfolio positions</h2><span class="sub" id="portfolioCount">Awaiting ledger</span></div>
+   <article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Position ID</th><th>Status</th><th>Reference</th><th>Committed</th><th>Review</th></tr></thead><tbody id="portfolioRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
+   <div class="section"><h2>Position lots</h2><span class="sub">Independently tracked lots</span></div>
+   <article class="card table-wrap"><table><thead><tr><th>Lot ID</th><th>Asset</th><th>Status</th><th>Filled qty</th><th>Remaining qty</th><th>Cost basis</th></tr></thead><tbody id="lotRows"><tr><td colspan="6">Loading lots…</td></tr></tbody></table></article>
+  </div>
 
-<div class="grid" data-section="overview">
- <article class="card"><div class="metric-label">Configured paper equity</div><div class="metric">$25,000</div><div class="hint">Simulated account base (not verified balance)</div></article>
- <article class="card"><div class="metric-label">Initial-entry pool</div><div class="metric" id="initialAvailable">$6,250</div><div class="hint" id="initialHint">Configured allocation</div></article>
- <article class="card"><div class="metric-label">VCAP recovery pool</div><div class="metric" id="recoveryAvailable">$18,750</div><div class="hint" id="recoveryHint">Configured allocation</div></article>
- <article class="card"><div class="metric-label">Realized P&amp;L</div><div class="metric" id="realized">$0.00</div><div class="hint" id="realizedHint">Confirmed and reconciled only</div></article>
-</div>
+  <!-- MARKETS VIEW -->
+  <div class="view" id="view-markets">
+   <div class="section"><h2>Market discovery</h2><span class="sub">Scanner candidates and rejection diagnostics</span></div>
+   <div class="grid">
+    <article class="card"><div class="metric-label">Discovered markets</div><div class="metric" id="discoveredMarkets">—</div><div class="hint">From last scan</div></article>
+    <article class="card"><div class="metric-label">Eligible candidates</div><div class="metric" id="eligibleMarkets">—</div><div class="hint">After quality filters</div></article>
+    <article class="card"><div class="metric-label">Min quote volume</div><div class="metric">$100k</div><div class="hint">Configured threshold</div></article>
+    <article class="card"><div class="metric-label">Max spread</div><div class="metric">1%</div><div class="hint">Configured ceiling</div></article>
+   </div>
+   <div class="section"><h2>Market data status</h2><span class="sub">Kraken paper connector and public data</span></div>
+   <article class="card">
+    <div class="pool"><span class="pool-label">Execution connector</span><b class="pill good">kraken_paper_trade</b></div>
+    <div class="pool"><span class="pool-label">Public data connector</span><b class="pill good">kraken</b></div>
+    <div class="pool"><span class="pool-label">Quote asset</span><b>USD</b></div>
+    <div class="pool"><span class="pool-label">Paper-only mode</span><b class="pill good">Enabled</b></div>
+    <div class="hint" style="margin-top:12px">Market data is read from Kraken public feeds. No live exchange credentials.</div>
+   </article>
+  </div>
 
-<div class="tabs">
- <button class="tab active" data-tab="overview">Overview</button>
- <button class="tab" data-tab="portfolio">Portfolio</button>
- <button class="tab" data-tab="markets">Markets</button>
- <button class="tab" data-tab="capital">Capital</button>
- <button class="tab" data-tab="intelligence">Intelligence</button>
- <button class="tab" data-tab="system">System</button>
- <button class="tab" data-tab="recovery">Recovery</button>
-</div>
-<div class="split">
- <article class="card">
-  <div class="pool"><span class="pool-label">Initial budget</span><b id="initialBudget">$6,250.00</b></div>
-  <div class="pool"><span class="pool-label">Initial reserved</span><b id="initialReserved">—</b></div>
-  <div class="pool"><span class="pool-label">Initial spent</span><b id="initialSpent">—</b></div>
-  <div class="pool"><span class="pool-label">Initial available</span><b id="initialFree">—</b></div>
-  <div class="pool"><span class="pool-label">Recovery budget</span><b id="recoveryBudget">$18,750.00</b></div>
-  <div class="pool"><span class="pool-label">Recovery reserved</span><b id="recoveryReserved">—</b></div>
-  <div class="pool"><span class="pool-label">Recovery spent</span><b id="recoverySpent">—</b></div>
-  <div class="pool"><span class="pool-label">Recovery available</span><b id="recoveryFree">—</b></div>
- </article>
- <div class="viz-card">
-  <div class="viz-title">System state visualization</div>
-  <div class="viz-content">
-   <div class="orbital-viz">
-    <div class="ring" style="width:180px;height:180px;top:0;left:0"></div>
-    <div class="ring" style="width:120px;height:120px;top:30px;left:30px"></div>
-    <div class="ring" style="width:60px;height:60px;top:60px;left:60px"></div>
-    <div class="core">S</div>
+  <!-- CAPITAL VIEW -->
+  <div class="view" id="view-capital">
+   <div class="section"><h2>Capital allocation</h2><span class="sub">Governor pools and reserves</span></div>
+   <div class="split">
+    <article class="card">
+     <div class="pool"><span class="pool-label">Initial budget</span><b id="initialBudget">$6,250.00</b></div>
+     <div class="pool"><span class="pool-label">Initial reserved</span><b id="initialReserved">—</b></div>
+     <div class="pool"><span class="pool-label">Initial spent</span><b id="initialSpent">—</b></div>
+     <div class="pool"><span class="pool-label">Initial available</span><b id="initialFree">—</b></div>
+     <div class="pool"><span class="pool-label">Recovery budget</span><b id="recoveryBudget">$18,750.00</b></div>
+     <div class="pool"><span class="pool-label">Recovery reserved</span><b id="recoveryReserved">—</b></div>
+     <div class="pool"><span class="pool-label">Recovery spent</span><b id="recoverySpent">—</b></div>
+     <div class="pool"><span class="pool-label">Recovery available</span><b id="recoveryFree">—</b></div>
+    </article>
+    <div class="viz-card">
+     <div class="viz-title">Capital distribution</div>
+     <div class="viz-content">
+      <div style="text-align:center;color:var(--muted);font-size:12px">
+       <div style="font-size:28px;font-weight:750;color:var(--cyan)">$25,000</div>
+       <div style="margin-top:4px">Configured paper equity</div>
+       <div style="margin-top:12px;display:flex;gap:24px;justify-content:center">
+        <div><div style="font-size:16px;font-weight:700;color:var(--violet)">$6,250</div><div style="font-size:10px">Initial (25%)</div></div>
+        <div><div style="font-size:16px;font-weight:700;color:var(--cyan)">$18,750</div><div style="font-size:10px">Recovery (75%)</div></div>
+       </div>
+      </div>
+     </div>
+     <div class="viz-status">
+      <span>Target: <span class="val">50</span></span>
+      <span>Hard max: <span class="val">74</span></span>
+      <span>Per asset: <span class="val">$1,000</span></span>
+     </div>
+    </div>
    </div>
   </div>
-  <div class="viz-status">
-   <span>Core: <span class="val" id="vizCore">Offline</span></span>
-   <span>Positions: <span class="val" id="vizPositions">—</span> / 50</span>
-   <span>Target: <span class="val">50</span> · Max: <span class="val">74</span></span>
+
+  <!-- INTELLIGENCE VIEW -->
+  <div class="view" id="view-intelligence">
+   <div class="section"><h2>Spectra Intelligence</h2><span class="sub">AI-driven financial analysis · OpenRouter free models only</span></div>
+   <div class="split">
+    <article class="card">
+     <div style="display:flex;gap:8px;margin-bottom:8px">
+      <select id="convList" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif;min-width:180px">
+       <option value="">— new conversation —</option>
+      </select>
+      <input id="chatInput" type="text" placeholder="Ask Spectra about portfolio, markets, or system status…" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif">
+      <button class="button primary" id="chatSend">Send</button>
+      <button class="button" id="newChat" style="font-size:10px;padding:4px 8px">New</button>
+     </div>
+     <div id="chatOutput" style="height:240px;overflow:auto;white-space:pre-wrap;background:#080c12;border:1px solid var(--line);border-radius:8px;padding:10px;color:#94a3b8;font:12px/1.5 Inter,system-ui,sans-serif">Intelligence workspace ready. OpenRouter free models only. No paid fallback.\\nCore status: offline. Chat works independently.</div>
+     <div style="margin-top:8px;font-size:11px;color:var(--muted)">Model: meta-llama/llama-3.1-8b-instruct:free · Free models only · No paid fallback</div>
+    </article>
+    <div class="viz-card">
+     <div class="viz-title">Spectra Intelligence Core</div>
+     <div class="viz-content">
+      <div class="orbital-viz">
+       <div class="ring" style="width:180px;height:180px;top:0;left:0"></div>
+       <div class="ring" style="width:120px;height:120px;top:30px;left:30px"></div>
+       <div class="ring" style="width:60px;height:60px;top:60px;left:60px"></div>
+       <div class="core">S</div>
+      </div>
+     </div>
+     <div class="viz-status">
+      <span>Intelligence: <span class="val" id="intelStatus">Ready</span></span>
+      <span>Model: <span class="val">Free</span></span>
+      <span>Core: <span class="val" id="intelCore">Offline</span></span>
+     </div>
+    </article>
+   </div>
   </div>
- </div>
-</div>
 
-<div class="section"><h2>Engine controls</h2><div class="actions">
- <button class="button primary" data-action="start">Start engine</button>
- <button class="button" data-action="stop">Stop engine</button>
- <button class="button" data-action="restart">Restart</button>
- <button class="button primary" data-action="once">Run one paper cycle</button>
- <button class="button" data-action="update">Update release</button>
- <button class="button" data-action="doctor">Run diagnostics</button>
- <button class="button" data-action="backup">Back up ledger</button>
- <button class="button" id="refresh">Refresh</button>
-</div></div>
-
-<div class="grid">
- <article class="card"><div class="metric-label">Open positions</div><div class="metric" id="positions">—</div><div class="hint">Target: 50 · Hard maximum: 74</div></article>
- <article class="card"><div class="metric-label">Active VCAP shards</div><div class="metric" id="shards">—</div><div class="hint">Maximum two per asset</div></article>
- <article class="card"><div class="metric-label">Manual review</div><div class="metric" id="manualReview">—</div><div class="hint">Requires Architect review</div></article>
- <article class="card"><div class="metric-label">Open lots</div><div class="metric" id="lots">—</div><div class="hint">Independently tracked lots</div></article>
-</div>
-
-<div class="section"><h2>Open positions</h2><span class="sub" id="positionCount">Awaiting ledger</span></div>
-<article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Position ID</th><th>Status</th><th>Reference</th><th>Committed</th><th>Review</th></tr></thead><tbody id="positionRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
-
-<div class="section"><h2>System health</h2><span class="sub">Service status and diagnostics</span></div>
-<div class="split">
- <article class="card">
-  <div class="pool"><span class="pool-label">Hummingbot paper API</span><b id="apiStatus" class="pill">Checking</b></div>
-  <div class="pool"><span class="pool-label">Spectra Core</span><b id="coreStatus" class="pill">Checking</b></div>
-  <div class="pool"><span class="pool-label">Execution connector</span><b class="pill good">kraken_paper_trade</b></div>
-  <div class="pool"><span class="pool-label">Live execution</span><b class="pill good">Disabled</b></div>
-  <div class="pool"><span class="pool-label">Desktop bind</span><b class="pill good">127.0.0.1 only</b></div>
-  <div class="hint" id="healthDetail" style="margin-top:16px">Waiting for local service health checks.</div>
- </article>
- <article class="card">
-  <div class="section" style="margin:0 0 8px"><h2>Spectra Intelligence</h2><button class="button" id="newChat" style="font-size:10px;padding:4px 8px">New conversation</button></div>
-  <div style="display:flex;gap:8px;margin-bottom:8px">
-   <select id="convList" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif;min-width:180px">
-    <option value="">— select conversation —</option>
-   </select>
-   <input id="chatInput" type="text" placeholder="Ask Spectra about portfolio, markets, or system status…" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif">
-   <button class="button primary" id="chatSend">Send</button>
+  <!-- SYSTEM VIEW -->
+  <div class="view" id="view-system">
+   <div class="section"><h2>System health</h2><span class="sub">Service status and diagnostics</span></div>
+   <div class="split">
+    <article class="card">
+     <div class="pool"><span class="pool-label">Hummingbot paper API</span><b id="apiStatus" class="pill">Checking</b></div>
+     <div class="pool"><span class="pool-label">Spectra Core</span><b id="coreStatus" class="pill">Checking</b></div>
+     <div class="pool"><span class="pool-label">Execution connector</span><b class="pill good">kraken_paper_trade</b></div>
+     <div class="pool"><span class="pool-label">Live execution</span><b class="pill good">Disabled</b></div>
+     <div class="pool"><span class="pool-label">Desktop bind</span><b class="pill good">127.0.0.1 only</b></div>
+     <div class="pool"><span class="pool-label">Paper-only mode</span><b class="pill good">Enabled</b></div>
+     <div class="hint" id="healthDetail" style="margin-top:16px">Waiting for local service health checks.</div>
+    </article>
+    <article class="card">
+     <div class="section" style="margin:0 0 8px"><h2>Engine controls</h2></div>
+     <div class="actions">
+      <button class="button primary" data-action="start">Start engine</button>
+      <button class="button" data-action="stop">Stop engine</button>
+      <button class="button" data-action="restart">Restart</button>
+      <button class="button primary" data-action="once">Run one paper cycle</button>
+      <button class="button" data-action="update">Update release</button>
+      <button class="button" data-action="doctor">Run diagnostics</button>
+      <button class="button" data-action="backup">Back up ledger</button>
+      <button class="button" id="refresh">Refresh</button>
+     </div>
+     <div style="margin-top:12px;font-size:11px;color:var(--muted)">Start/Restart/Once can initiate trading. Use with explicit authorization only.</div>
+    </article>
+   </div>
+   <div class="section"><h2>Core activity log</h2><button class="button" id="logs">Refresh logs</button></div>
+   <pre class="log" id="logPanel">Logs will appear here when the Core container is available.</pre>
   </div>
-  <div id="chatOutput" style="height:180px;overflow:auto;white-space:pre-wrap;background:#080c12;border:1px solid var(--line);border-radius:8px;padding:10px;color:#94a3b8;font:11px/1.5 Inter,system-ui,sans-serif">Intelligence workspace ready. OpenRouter free models only. No paid fallback.\\nCore status: offline. Chat works independently.</div>
- </article>
+
+  <!-- RECOVERY VIEW -->
+  <div class="view" id="view-recovery">
+   <div class="section"><h2>Recovery status</h2><span class="sub">VCAP recovery and position recovery</span></div>
+   <div class="grid">
+    <article class="card"><div class="metric-label">Active VCAP shards</div><div class="metric" id="shards">—</div><div class="hint">Maximum two per asset</div></article>
+    <article class="card"><div class="metric-label">Manual review</div><div class="metric" id="manualReview">—</div><div class="hint">Requires Architect review</div></article>
+    <article class="card"><div class="metric-label">Open lots</div><div class="metric" id="lots">—</div><div class="hint">Independently tracked lots</div></article>
+    <article class="card"><div class="metric-label">VCAP status</div><div class="metric" style="font-size:14px">Disabled</div><div class="hint">VCAP recovery not yet enabled</div></article>
+   </div>
+   <div class="section"><h2>Open positions</h2><span class="sub" id="positionCount">Awaiting ledger</span></div>
+   <article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Position ID</th><th>Status</th><th>Reference</th><th>Committed</th><th>Review</th></tr></thead><tbody id="positionRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
+  </div>
+
+  <div class="footer">Spectra Finance Alpha 2.0 · local-only interface · paper trading only · never connect live exchange credentials · Where Intelligence Commands Capital</div>
+ </main>
 </div>
-
-<div class="section"><h2>Core activity log</h2><button class="button" id="logs">Refresh logs</button></div>
-<pre class="log" id="logPanel">Logs will appear here when the Core container is available.</pre>
-
-<div class="footer">Spectra Finance Alpha 2.0 · local-only interface · paper trading only · never connect live exchange credentials · Where Intelligence Commands Capital</div>
-</main>
 <div id="toast" class="toast"></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -261,6 +401,17 @@ const text=value=>value===undefined||value===null?'—':String(value);
 const esc=value=>text(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 function notify(message){const t=$('toast');t.textContent=message;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),4200)}
 function poolValue(p,key){return (p&&p[key]!==undefined)?p[key]:null}
+function showView(name){
+ document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+ document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+ const view=document.getElementById('view-'+name);
+ if(view)view.classList.add('active');
+ const nav=document.querySelector('.nav-item[data-view="'+name+'"]');
+ if(nav)nav.classList.add('active');
+ const titles={overview:'Overview',portfolio:'Portfolio',markets:'Markets',capital:'Capital',intelligence:'Intelligence',system:'System',recovery:'Recovery'};
+ $('viewTitle').textContent=titles[name]||'Overview';
+}
+document.querySelectorAll('.nav-item').forEach(n=>n.addEventListener('click',()=>showView(n.dataset.view)));
 function renderStatus(data){
  const api=data.api||{},core=data.core||{},portfolio=core.portfolio||{},pools=portfolio.pools||{},initial=pools.INITIAL||{},recovery=pools.RECOVERY||{};
  const healthy=!!(api.online&&api.paper_flags_valid&&data.core_online&&data.paper_only);
@@ -292,6 +443,7 @@ function renderStatus(data){
  const positions=Array.isArray(core.positions)?core.positions:[];
  $('positionCount').textContent=positions.length+' ledger records';
  $('positionRows').innerHTML=offline?'<tr><td colspan="6">Core is stopped. Position data unavailable.</td></tr>':(positions.length?positions.slice(0,30).map(p=>'<tr><td>'+esc(p.asset_id)+'</td><td>'+esc(p.position_id)+'</td><td>'+esc(p.status)+'</td><td>'+esc(p.reference_price)+'</td><td>'+money(p.gross_committed)+'</td><td>'+(p.manual_review_required?'<span class="pill bad">Required</span>':'<span class="pill">No</span>')+'</td></tr>').join(''):'<tr><td colspan="6">No positions have been opened yet.</td></tr>');
+ $('portfolioRows').innerHTML=$('positionRows').innerHTML;
  $('vizCore').textContent=data.core_online?'Online':'Offline';
  $('vizPositions').textContent=offline?'—':text(portfolio.open_positions);
 }
@@ -310,31 +462,6 @@ async function action(name){
 }
 document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>action(b.dataset.action)));
 $('refresh').addEventListener('click',refresh);
-// Tab switching
-const tabSections={
- overview:['.grid','.split','.viz-card'],
- portfolio:['#positionRows'],
- markets:['#positionRows'],
- capital:['.split'],
- intelligence:['#chatOutput'],
- system:['.log','#healthDetail'],
- recovery:['#shards','#manualReview']
-};
-document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
- document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
- t.classList.add('active');
- const tab=t.dataset.tab;
- // Show all sections for overview, filter for others
- document.querySelectorAll('section,.grid,.split,.viz-card,article.card,.section').forEach(el=>{
-  if(tab==='overview'){el.style.display='';return}
-  // For non-overview tabs, show relevant content
-  el.style.display='';
- });
- // Scroll to relevant section
- const scrollTargets={overview:'.grid',intelligence:'#chatInput',portfolio:'#positionRows',system:'.log',capital:'.split',markets:'#positionRows',recovery:'#shards'};
- const el=document.querySelector(scrollTargets[tab]||'.grid');
- if(el)el.scrollIntoView({behavior:'smooth',block:'start'});
-}));
 $('logs').addEventListener('click',async()=>{try{const r=await fetch('/api/logs');const d=await r.json();$('logPanel').textContent=d.logs||'No logs available'}catch(e){notify(e.message)}});
 let currentConv=null;
 async function loadConversations(){
