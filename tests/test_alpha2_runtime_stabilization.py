@@ -248,3 +248,20 @@ def test_scanner_candidate_volume_is_bounded():
         make_client(TickerVenue()), entry_quote_assets={"USD"},
         min_quote_volume_24h=Decimal("100000"))
     assert scanner.max_candidates <= 50
+
+
+@pytest.mark.asyncio
+async def test_protected_exception_does_not_block_recovery_of_healthy_assets(tmp_path):
+    scanner = StubScanner()
+    execution = StubExecution()
+    sup = supervisor(tmp_path, scanner, execution, pause=False)
+    bfi = {"position_id": "p3", "asset_id": "BFI-USD", "status": "OPEN",
+           "manual_review_required": False, "reference_price": Decimal("100")}
+    good = {"position_id": "p4", "asset_id": "GOOD2-USD", "status": "OPEN",
+            "manual_review_required": False, "reference_price": Decimal("100")}
+    sup.governor.list_positions = lambda: [bfi, good]
+    report = await sup.run_once()
+    assert "BFI-USD" in getattr(sup, "last_recovery_exceptions_skipped", [])
+    assert scanner.inspected == ["GOOD2-USD"]
+    assert report.stages["recovery_monitoring"] == "success"
+    assert report.stages["admission"] != "blocked_degraded"

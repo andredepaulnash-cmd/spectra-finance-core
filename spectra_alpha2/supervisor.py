@@ -19,6 +19,7 @@ from .policy import (
 )
 from .safety import PaperSafetySettings
 from .strategy import calculate_drawdown
+from .historical_quarantine import HistoricalReconciliationQuarantine
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,8 +109,16 @@ class PortfolioSupervisor:
             return manual_review_flags
 
         self.last_recovery_failures = 0
+        self.last_recovery_exceptions_skipped = []
+        protected_assets = {record.asset for record in HistoricalReconciliationQuarantine().records}
         for position in positions:
             if position["status"] != "OPEN" or position.get("manual_review_required"):
+                continue
+            if position["asset_id"] in protected_assets:
+                # Known quarantined reconciliation exceptions are not ordinary
+                # risk-monitor targets; skipping them must not block new
+                # admissions for healthy assets nor normalize their status.
+                self.last_recovery_exceptions_skipped.append(position["asset_id"])
                 continue
             try:
                 candidate = await inspect_pair(position["asset_id"])
