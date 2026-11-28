@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0a0e14">
+<link rel="icon" href="data:,">
 <title>Spectra Finance Alpha 2.0</title>
 <style>
 :root{
@@ -68,6 +69,7 @@ body{min-height:100vh;background:radial-gradient(ellipse 800px 400px at 80% -10%
 .metric{font-size:24px;font-weight:750;letter-spacing:-.04em;margin-top:6px;font-variant-numeric:tabular-nums}
 .metric.small{font-size:18px}
 .hint{font-size:11px;color:var(--dim);margin-top:4px}
+.hint.warn{color:#fcd34d}
 .section{display:flex;align-items:center;justify-content:space-between;margin:24px 0 10px;gap:12px}
 .section h2{font-size:14px;margin:0;letter-spacing:-.01em;font-weight:700;color:var(--silver)}
 .section .sub{color:var(--muted);font-size:11px}
@@ -279,8 +281,8 @@ tr:hover td{background:#1a2535}
    <div class="grid">
     <article class="card"><div class="metric-label">Discovered markets</div><div class="metric" id="discoveredMarkets" data-bind="discoveredMarkets">—</div><div class="hint">From last scan</div></article>
     <article class="card"><div class="metric-label">Eligible candidates</div><div class="metric" id="eligibleMarkets" data-bind="eligibleMarkets">—</div><div class="hint">After quality filters</div></article>
-    <article class="card"><div class="metric-label">Min quote volume</div><div class="metric">$100k</div><div class="hint">Configured threshold</div></article>
-    <article class="card"><div class="metric-label">Max spread</div><div class="metric">1%</div><div class="hint">Configured ceiling</div></article>
+    <article class="card"><div class="metric-label">Min quote volume</div><div class="metric" id="minQuoteVolume" data-bind="minQuoteVolume">—</div><div class="hint">Configured threshold (quote-asset units)</div></article>
+    <article class="card"><div class="metric-label">Max spread</div><div class="metric" id="maxSpread" data-bind="maxSpread">—</div><div class="hint">Configured ceiling</div></article>
    </div>
    <div class="section"><h2>Market data status</h2><span class="sub">Kraken paper connector and public data</span></div>
    <article class="card">
@@ -362,7 +364,7 @@ tr:hover td{background:#1a2535}
       <span>Model: <span class="val">Free</span></span>
       <span>Core: <span class="val" id="intelCore" data-bind="intelCore">Offline</span></span>
      </div>
-    </article>
+    </div>
    </div>
   </div>
 
@@ -433,6 +435,33 @@ tr:hover td{background:#1a2535}
      <div class="pool"><span class="pool-label">Approved intelligence models</span><b>Free models only</b></div>
     </article>
    </div>
+   <div class="section"><h2>Intelligence configuration</h2><span class="sub">Spectra Intelligence · OpenRouter · approved free models only</span></div>
+   <article class="card">
+    <div class="pool"><span class="pool-label">Provider</span>
+     <select id="providerSelect" data-bind="providerSelect" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px Inter,sans-serif">
+      <option value="openrouter">OpenRouter (approved)</option>
+     </select>
+    </div>
+    <div class="pool"><span class="pool-label">Credential status</span><b id="intelConfigured" data-bind="intelConfigured" class="pill">Checking…</b></div>
+    <div class="pool"><span class="pool-label">Credential storage</span><b id="intelBackend" data-bind="intelBackend">—</b></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
+     <input id="apiKeyInput" data-bind="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="OpenRouter API key (never displayed after saving)" style="flex:1;min-width:240px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px Inter,sans-serif">
+     <button class="button primary" id="saveKey" data-bind="saveKey">Save key</button>
+     <button class="button" id="removeKey" data-bind="removeKey">Remove key</button>
+     <button class="button" id="testProvider" data-bind="testProvider">Test connection</button>
+    </div>
+    <div class="hint" id="intelConfigMessage" data-bind="intelConfigMessage">Credentials are stored in the OS credential store when available. Nothing is written to .env.</div>
+    <div class="hint" id="intelStorageNote" data-bind="intelStorageNote" style="margin-top:8px"></div>
+    <div class="pool" style="margin-top:12px"><span class="pool-label">Current model</span>
+     <select id="modelSelect" data-bind="modelSelect" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px Inter,sans-serif;max-width:100%"></select>
+    </div>
+    <div class="pool"><span class="pool-label">Free-only policy</span><b class="pill good">Enforced</b></div>
+    <div class="pool"><span class="pool-label">Paid fallback</span><b class="pill good">Disabled · strict $0</b></div>
+    <div class="pool"><span class="pool-label">Failover order</span><b id="failoverOrder" data-bind="failoverOrder" style="font-size:11px">—</b></div>
+    <div class="hint" style="margin-top:10px">Approved free models (expanding this list requires explicit Architect approval):</div>
+    <ul id="approvedModels" data-bind="approvedModels" style="margin:6px 0 0 18px;font-size:11px;color:var(--muted);line-height:1.7"></ul>
+   </article>
+
    <div class="section"><h2>First-run readiness</h2><span class="sub">Guided setup and system preparation</span></div>
    <article class="card">
     <div id="readinessContent" data-bind="readinessContent">Run readiness checks to verify local services, paper-only configuration, and Intelligence availability.</div>
@@ -456,29 +485,68 @@ const money=value=>{const n=Number(value??0);return Number.isFinite(n)?n.toLocal
 const text=value=>value===undefined||value===null?'—':String(value);
 const esc=value=>text(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 function notify(message){const t=$('toast');t.textContent=message;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),4200)}
+
+/* Connection state machine. CONNECTING is only valid while a request is in
+   flight and is bounded by a watchdog, so the UI can never stay stuck there. */
+const CONNECTION_VIEW={
+ connecting:{dot:'status-dot',label:'Connecting to paper engine…'},
+ connected:{dot:'status-dot good',label:'Connected — paper engine online'},
+ degraded:{dot:'status-dot',label:'Degraded — some services unavailable'},
+ disconnected:{dot:'status-dot bad',label:'Disconnected — paper engine unavailable'},
+};
+let connectionState='connecting';
+let connectionWatchdog=null;
+let pollTimer=null;
+let consecutiveFailures=0;
+let refreshing=false;
+function setConnectionState(state,detail){
+ const view=CONNECTION_VIEW[state]||CONNECTION_VIEW.disconnected;
+ connectionState=state;
+ document.body.dataset.connection=state;
+ setClass('healthDot',view.dot);
+ setText('healthText',view.label);
+ setText('healthDetail',detail||'');
+}
+function armConnectionWatchdog(){
+ clearTimeout(connectionWatchdog);
+ connectionWatchdog=setTimeout(()=>{
+  if(connectionState==='connecting'){
+   setConnectionState('disconnected','Status check timed out. Retrying automatically.');
+  }
+ },12000);
+}
+function scheduleNextPoll(delay){
+ clearTimeout(pollTimer);
+ pollTimer=setTimeout(refresh,delay);
+}
 function poolValue(p,key){return (p&&p[key]!==undefined)?p[key]:null}
+const VIEWS=['overview','portfolio','markets','capital','intelligence','system','recovery','settings'];
+const VIEW_TITLES={overview:'Overview',portfolio:'Portfolio',markets:'Markets',capital:'Capital',intelligence:'Intelligence',system:'System',recovery:'Recovery',settings:'Settings'};
 function showView(name){
+ if(!VIEWS.includes(name))name='overview';
  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
  const view=document.getElementById('view-'+name);
  if(view)view.classList.add('active');
  const nav=document.querySelector('.nav-item[data-view="'+name+'"]');
  if(nav)nav.classList.add('active');
- const titles={overview:'Overview',portfolio:'Portfolio',markets:'Markets',capital:'Capital',intelligence:'Intelligence',system:'System',recovery:'Recovery',settings:'Settings'};
- setText('viewTitle', titles[name]||'Overview');
+ document.body.dataset.view=name;
+ setText('viewTitle', VIEW_TITLES[name]||'Overview');
 }
-document.querySelectorAll('.nav-item').forEach(n=>n.addEventListener('click',()=>showView(n.dataset.view)));
+document.querySelectorAll('.nav-item').forEach(n=>n.addEventListener('click',()=>{
+ const target=n.dataset.view;
+ if(location.hash.slice(1)!==target)history.pushState(null,'','#'+target);
+ showView(target);
+}));
+window.addEventListener('popstate',()=>showView(location.hash.slice(1)));
+showView(location.hash.slice(1));
 function renderStatus(data){
  const api=data.api||{},core=data.core||{},portfolio=core.portfolio||{},pools=portfolio.pools||{},initial=pools.INITIAL||{},recovery=pools.RECOVERY||{};
- const healthy=!!(api.online&&api.paper_flags_valid&&data.core_online&&data.paper_only);
  const offline=!data.core_online;
- setClass('healthDot', 'dot '+(healthy?'good':'bad'));
- setText('healthText', healthy?'Paper engine online':'Paper engine needs attention');
  setText('apiStatus', api.online&&api.paper_flags_valid?'Online · paper':'Unavailable');
  setClass('apiStatus', 'pill '+(api.online&&api.paper_flags_valid?'good':'bad'));
  setText('coreStatus', data.core_online?'Online':'Unavailable');
  setClass('coreStatus', 'pill '+(data.core_online?'good':'bad'));
- setText('healthDetail', data.core_online?'All local safety checks passed.':(data.core_error?'Core is stopped or unavailable. Ledger values shown as Unavailable.':'Core container is not running.'));
  setText('initialAvailable', offline?'Unavailable':money(poolValue(initial,'available')));
  setText('initialHint', offline?'Core offline':'Available of '+money(poolValue(initial,'budget')));
  setText('recoveryAvailable', offline?'Unavailable':money(poolValue(recovery,'available')));
@@ -497,17 +565,60 @@ function renderStatus(data){
  setText('recoverySpent', offline?'Unavailable':money(poolValue(recovery,'spent')));
  setText('recoveryFree', offline?'Unavailable':money(poolValue(recovery,'available')));
  const positions=Array.isArray(core.positions)?core.positions:[];
- setText('positionCount', positions.length+' ledger records');
+ const positionSummary=positions.length+' ledger records';
+ setText('positionCount', positionSummary);
+ setText('portfolioCount', positionSummary);
  setHTML('positionRows', offline?'<tr><td colspan="6">Core is stopped. Position data unavailable.</td></tr>':(positions.length?positions.slice(0,30).map(p=>'<tr><td>'+esc(p.asset_id)+'</td><td>'+esc(p.position_id)+'</td><td>'+esc(p.status)+'</td><td>'+esc(p.reference_price)+'</td><td>'+money(p.gross_committed)+'</td><td>'+(p.manual_review_required?'<span class="pill bad">Required</span>':'<span class="pill">No</span>')+'</td></tr>').join(''):'<tr><td colspan="6">No positions have been opened yet.</td></tr>'));
  setHTML('portfolioRows', $('positionRows').innerHTML);
+ const lotCount=portfolio.open_lots;
+ setHTML('lotRows', offline?'<tr><td colspan="6">Core is stopped. Lot data unavailable.</td></tr>':'<tr><td colspan="6">'+(lotCount===undefined?'Lot data unavailable from Core status.':text(lotCount)+' open lots are tracked in the read-only Core ledger. Individual lot records are not exposed by the status endpoint.')+'</td></tr>');
+ const cycle=data.cycle||{};
+ setText('discoveredMarkets', offline?'Unavailable':text(cycle.discovered_markets));
+ setText('eligibleMarkets', offline?'Unavailable':text(cycle.eligible_markets));
+ const policy=data.policy||{};
+ setText('minQuoteVolume', policy.min_quote_volume_24h===undefined?'Unavailable':money(policy.min_quote_volume_24h));
+ setText('maxSpread', policy.max_spread_fraction===undefined?'Unavailable':text(policy.max_spread_fraction));
  setText('vizCore', data.core_online?'Online':'Offline');
+ setText('intelCore', data.core_online?'Online':'Offline');
  setText('vizPositions', offline?'—':text(portfolio.open_positions));
 }
+function classifyStatus(d){
+ const api=d.api||{};
+ const connected=!!(d.core_online&&api.online&&api.paper_flags_valid&&d.paper_only);
+ if(connected)return ['connected','All local safety checks passed. Paper-only execution verified.'];
+ const parts=[];
+ if(!api.online)parts.push('Hummingbot paper API unavailable'+(api.detail?': '+String(api.detail).slice(0,120):''));
+ else if(!api.paper_flags_valid)parts.push('Paper-only flags could not be verified');
+ if(!d.core_online)parts.push(d.core_error||'Core container is not running');
+ if(!d.paper_only)parts.push('Paper-only mode could not be confirmed');
+ const degraded=!!(api.online||d.core_online);
+ return [degraded?'degraded':'disconnected',parts.join(' · ')||'No runtime evidence available.'];
+}
 async function refresh(){
+ if(refreshing)return;
+ refreshing=true;
+ if(connectionState==='connecting'){setConnectionState('connecting','Checking local paper engine and Core status…');armConnectionWatchdog();}
  setDisabled('refresh', true);
- try{const r=await fetch('/api/status',{cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Status request failed');renderStatus(d)}
- catch(e){setClass('healthDot', 'dot bad');setText('healthText', 'Desktop service online; engine status unavailable');setText('healthDetail', e.message)}
- finally{setDisabled('refresh', false)}
+ try{
+  const r=await fetch('/api/status',{cache:'no-store'});
+  const d=await r.json();
+  if(!r.ok)throw new Error(d.error||'Status request failed ('+r.status+')');
+  clearTimeout(connectionWatchdog);
+  consecutiveFailures=0;
+  const [state,detail]=classifyStatus(d);
+  setConnectionState(state,detail);
+  renderStatus(d);
+  scheduleNextPoll(15000);
+ }catch(e){
+  clearTimeout(connectionWatchdog);
+  consecutiveFailures++;
+  renderStatus({api:{},core:{},core_online:false,paper_only:false,core_error:e.message});
+  setConnectionState(consecutiveFailures>=2?'disconnected':'degraded','Desktop service reachable; status check failed: '+e.message+' Retrying automatically.');
+  scheduleNextPoll(consecutiveFailures>=2?30000:15000);
+ }finally{
+  refreshing=false;
+  setDisabled('refresh', false);
+ }
 }
 async function action(name){
  if(['stop','restart','once','update'].includes(name)&&!confirm(name==='once'?'Run one supervised paper-trading cycle?':name==='update'?'Back up the current paper ledger, update the Core/API branches, rebuild the paper-only stack and restart services?':'Run '+name+' on the paper-only engine?'))return;
@@ -557,25 +668,53 @@ function bindChatSend(btn){
 }
 $$('chatSend').forEach(bindChatSend);
 $$('chatInput').forEach(input=>input.addEventListener('keydown',e=>{if(e.key==='Enter'){const btn=e.target.closest('.card').querySelector('[data-bind="chatSend"]');if(btn)btn.click()}}));
-loadConversations();$('convList').value=d.id;setText('chatOutput', 'New conversation started.'}));
-$('chatSend').addEventListener('click',async()=>{
- const input=$('chatInput');const msg=input.value.trim();if(!msg)return;
- const out=$('chatOutput');out.textContent+='\\nYou: '+msg+'\\n';input.value='';
- const orb=document.getElementById('intelOrbital');
- if(orb)orb.dataset.state='thinking';
- setText('intelStatus', 'Thinking…');
- try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg,conversation_id:currentConv})});const d=await r.json();if(d.conversation_id)currentConv=d.conversation_id;if(orb)orb.dataset.state='responding';setText('intelStatus', 'Responding…');out.textContent+='Spectra: '+(d.reply||d.error||'No response')+'\\n';out.scrollTop=out.scrollHeight;await loadConversations();setTimeout(()=>{if(orb)orb.dataset.state='idle';$('intelStatus').textContent='Ready'},1500)}
- catch(e){if(orb)orb.dataset.state='unavailable';setText('intelStatus', 'Error');out.textContent+='Spectra: Error — '+e.message+'\\n'}
-});
-$('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')$('chatSend').click()});
+
 $('runReadiness').addEventListener('click',async()=>{
  try{const r=await fetch('/api/readiness');const d=await r.json();const ok=[d.api_online,d.paper_only,d.intelligence_configured,d.data_available];
   setHTML('readinessResult', 'Core: <b>'+d.core_status+'</b> · API: <b>'+(d.api_online?'online':'unavailable')+'</b> · Paper-only: <b>'+(d.paper_only?'verified':'check config')+'</b> · Intelligence: <b>'+(d.intelligence_configured?'configured':'requires OpenRouter API key')+'</b> · Data: <b>'+(d.data_available?'available':'unavailable')+'</b>');
   if(d.core_status==='stopped'){$('readinessResult').innerHTML+='<br><span class="pill warn">Core stopped — start explicitly when ready</span>';}}
  catch(e){$('readinessResult').textContent='Readiness check failed: '+e.message}
 });
-loadConversations();
-refresh();setInterval(refresh,8000);
+function intelMessage(message,ok){const e=$('intelConfigMessage');e.textContent=message;e.className='hint'+(ok?'':' warn')}
+async function loadIntelligenceConfig(){
+ try{
+  const r=await fetch('/api/intelligence/config');const d=await r.json();if(!r.ok)throw new Error(d.error||'Configuration request failed');
+  setText('intelConfigured',d.configured?('Configured · '+d.credential_source):'Not configured');
+  setClass('intelConfigured','pill '+(d.configured?'good':'warn'));
+  setText('intelBackend',d.credential_backend==='secret-service'?'OS Secret Service':'Private 0600 file');
+  setText('intelStorageNote',d.storage_note||'');
+  const sel=$('modelSelect');sel.innerHTML='';
+  (d.approved_models||[]).forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=m;sel.appendChild(o)});
+  sel.value=d.selected_model;
+  setText('failoverOrder',(d.failover_order||[]).join(' → ')||'No approved free models available');
+  $('approvedModels').innerHTML=(d.approved_models||[]).length?(d.approved_models||[]).map(m=>'<li>'+esc(m)+'</li>').join(''):'<li>No approved free models available — Intelligence is unavailable.</li>';
+ }catch(e){intelMessage('Configuration unavailable: '+e.message,false)}
+}
+async function postIntel(path,body,onDone){
+ try{
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+  const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.detail||d.error||'Request failed');onDone(d);
+ }catch(e){intelMessage(e.message,false)}
+}
+$('saveKey').addEventListener('click',async()=>{
+ const input=$('apiKeyInput');const key=input.value.trim();if(!key){intelMessage('Enter an API key first.',false);return}
+ await postIntel('/api/intelligence/api-key',{api_key:key},d=>{input.value='';intelMessage('API key saved securely ('+d.backend+'). Value is hidden.',true);loadIntelligenceConfig()});
+});
+$('removeKey').addEventListener('click',async()=>{
+ await postIntel('/api/intelligence/api-key/remove',{},()=>{intelMessage('Stored credential removed.',true);loadIntelligenceConfig()});
+});
+$('testProvider').addEventListener('click',async()=>{
+ intelMessage('Testing OpenRouter with an approved free model…',true);
+ await postIntel('/api/intelligence/test',{},d=>{intelMessage('Connection verified with '+d.model+'.',true)});
+});
+$('modelSelect').addEventListener('change',async e=>{
+ await postIntel('/api/intelligence/model',{model:e.target.value},d=>{intelMessage('Model set to '+d.selected_model+'.',true);loadIntelligenceConfig()});
+});
+$('providerSelect').addEventListener('change',()=>intelMessage('OpenRouter is the only approved provider.',false));
+loadIntelligenceConfig();
+
+loadConversations().catch(e=>notify('Conversation history unavailable: '+e.message));
+refresh();
 </script>
 </body>
 </html>
