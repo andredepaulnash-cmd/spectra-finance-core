@@ -158,6 +158,7 @@ tr:hover td{background:#1a2535}
   <div class="nav-item" data-view="intelligence"><span class="nav-icon"> </span> Intelligence</div>
   <div class="nav-item" data-view="system"><span class="nav-icon"> </span> System</div>
   <div class="nav-item" data-view="recovery"><span class="nav-icon"> </span> Recovery</div>
+  <div class="nav-item" data-view="settings"><span class="nav-icon"> </span> Settings</div>
  </nav>
  <main>
   <header class="top">
@@ -410,6 +411,36 @@ tr:hover td{background:#1a2535}
    <article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Position ID</th><th>Status</th><th>Reference</th><th>Committed</th><th>Review</th></tr></thead><tbody id="positionRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
   </div>
 
+  <!-- SETTINGS VIEW -->
+  <div class="view" id="view-settings">
+   <div class="section"><h2>Settings</h2><span class="sub">Application information and operating preferences</span></div>
+   <div class="split">
+    <article class="card">
+     <div class="pool"><span class="pool-label">Product</span><b>Spectra Finance Alpha 2.0</b></div>
+     <div class="pool"><span class="pool-label">Tagline</span><b>Where Intelligence Commands Capital.</b></div>
+     <div class="pool"><span class="pool-label">Descriptor</span><b>AI-Driven Financial &amp; Capital Management</b></div>
+     <div class="pool"><span class="pool-label">Execution mode</span><b class="pill good">Paper only</b></div>
+     <div class="pool"><span class="pool-label">Live execution</span><b class="pill good">Disabled</b></div>
+     <div class="pool"><span class="pool-label">Execution connector</span><b>kraken_paper_trade</b></div>
+    </article>
+    <article class="card">
+     <div class="pool"><span class="pool-label">Target positions</span><b>50</b></div>
+     <div class="pool"><span class="pool-label">Hard maximum</span><b>74</b></div>
+     <div class="pool"><span class="pool-label">New positions / cycle</span><b>10</b></div>
+     <div class="pool"><span class="pool-label">Initial entry</span><b>$30 gross</b></div>
+     <div class="pool"><span class="pool-label">Per-asset gross cap</span><b>$1,000</b></div>
+     <div class="pool"><span class="pool-label">Net profit target</span><b>1.74%</b></div>
+     <div class="pool"><span class="pool-label">Approved intelligence models</span><b>Free models only</b></div>
+    </article>
+   </div>
+   <div class="section"><h2>First-run readiness</h2><span class="sub">Guided setup and system preparation</span></div>
+   <article class="card">
+    <div id="readinessContent">Run readiness checks to verify local services, paper-only configuration, and Intelligence availability.</div>
+    <div style="margin-top:12px"><button class="button primary" id="runReadiness">Run readiness checks</button></div>
+    <div id="readinessResult" style="margin-top:12px;font-size:12px;color:var(--muted)"></div>
+   </article>
+  </div>
+
   <div class="footer">Spectra Finance Alpha 2.0 · local-only interface · paper trading only · never connect live exchange credentials · Where Intelligence Commands Capital</div>
  </main>
 </div>
@@ -428,7 +459,7 @@ function showView(name){
  if(view)view.classList.add('active');
  const nav=document.querySelector('.nav-item[data-view="'+name+'"]');
  if(nav)nav.classList.add('active');
- const titles={overview:'Overview',portfolio:'Portfolio',markets:'Markets',capital:'Capital',intelligence:'Intelligence',system:'System',recovery:'Recovery'};
+ const titles={overview:'Overview',portfolio:'Portfolio',markets:'Markets',capital:'Capital',intelligence:'Intelligence',system:'System',recovery:'Recovery',settings:'Settings'};
  $('viewTitle').textContent=titles[name]||'Overview';
 }
 document.querySelectorAll('.nav-item').forEach(n=>n.addEventListener('click',()=>showView(n.dataset.view)));
@@ -513,6 +544,12 @@ $('chatSend').addEventListener('click',async()=>{
  catch(e){if(orb)orb.dataset.state='unavailable';$('intelStatus').textContent='Error';out.textContent+='Spectra: Error — '+e.message+'\\n'}
 });
 $('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')$('chatSend').click()});
+$('runReadiness').addEventListener('click',async()=>{
+ try{const r=await fetch('/api/readiness');const d=await r.json();const ok=[d.api_online,d.paper_only,d.intelligence_configured,d.data_available];
+  $('readinessResult').innerHTML='Core: <b>'+d.core_status+'</b> · API: <b>'+(d.api_online?'online':'unavailable')+'</b> · Paper-only: <b>'+(d.paper_only?'verified':'check config')+'</b> · Intelligence: <b>'+(d.intelligence_configured?'configured':'requires OpenRouter API key')+'</b> · Data: <b>'+(d.data_available?'available':'unavailable')+'</b>';
+  if(d.core_status==='stopped'){$('readinessResult').innerHTML+='<br><span class="pill warn">Core stopped — start explicitly when ready</span>';}}
+ catch(e){$('readinessResult').textContent='Readiness check failed: '+e.message}
+});
 loadConversations();
 refresh();setInterval(refresh,8000);
 </script>

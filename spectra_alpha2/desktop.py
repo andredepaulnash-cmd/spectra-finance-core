@@ -219,6 +219,49 @@ def status_payload() -> dict:
     }
 
 
+def readiness_payload() -> dict:
+    """Read-only first-run readiness summary. No trading action is performed."""
+    api = _api_health()
+    core_online = False
+    core_error = ""
+    core_status = "unavailable"
+    try:
+        core = _core_status()
+        core_online = True
+        core_status = "online"
+    except Exception as exc:
+        core_error = str(exc)[:300]
+        if "state improper" in str(exc).lower() or "not running" in str(exc).lower():
+            core_status = "stopped"
+    model = os.environ.get("SPECTRA_INTELLIGENCE_MODEL", "meta-llama/llama-3.1-8b-instruct:free")
+    model_error = _validate_model(model)
+    has_key = bool(os.environ.get("OPENROUTER_API_KEY", "").strip())
+    return {
+        "core_status": core_status,
+        "core_error": core_error,
+        "api_online": bool(api.get("online")),
+        "paper_only": bool(api.get("paper_flags_valid")),
+        "paper_connector": "kraken_paper_trade",
+        "market_data_source": "kraken public data",
+        "intelligence_configured": has_key and not model_error,
+        "intelligence_model": model,
+        "intelligence_model_error": model_error,
+        "data_available": Path(CONVERSATION_DB).parent.is_dir(),
+        "policy": {
+            "paper_account": 25000,
+            "initial_pool": 6250,
+            "recovery_pool": 18750,
+            "target_positions": 50,
+            "hard_maximum": 74,
+            "max_new_per_cycle": 10,
+            "initial_entry": 30,
+            "per_asset_cap": 1000,
+            "net_profit_target": 0.0174,
+            "vcap_dca": "disabled",
+        },
+    }
+
+
 def run_action(action: str) -> dict:
     if action not in ALLOWED_ACTIONS:
         raise ValueError("Unsupported desktop action")
@@ -366,6 +409,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
             self._json(200, {"logs": recent_logs()})
         elif self.path == "/api/chat":
             self._json(405, {"error": "Use POST /api/chat"})
+        elif self.path == "/api/readiness":
+            self._json(200, readiness_payload())
         elif self.path == "/api/conversations":
             self._json(200, {"conversations": _list_conversations()})
         elif self.path.startswith("/api/conversations/") and self.path.endswith("/messages"):
