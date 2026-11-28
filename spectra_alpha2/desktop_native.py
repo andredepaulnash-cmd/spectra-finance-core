@@ -14,12 +14,16 @@ import time
 from pathlib import Path
 
 from PyQt6.QtCore import QLockFile, Qt, QUrl
-from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen, QPixmap
+from PyQt6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QApplication, QLabel, QSplashScreen, QWidget
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 
 HERE = Path(__file__).resolve().parent
 DASHBOARD_PORT = 8765
+ICON_PATHS = [
+    HERE.parent / "packaging" / "linux" / "spectra-alpha2.svg",
+    Path.home() / ".local" / "share" / "icons" / "hicolor" / "scalable" / "apps" / "spectra-alpha2.svg",
+]
 
 # Brand palette
 BG = "#0a0e14"
@@ -27,6 +31,18 @@ VIOLET = "#8b5cf6"
 CYAN = "#22d3ee"
 SILVER = "#cbd5e1"
 MUTED = "#64748b"
+
+
+def _load_icon() -> QIcon:
+    for path in ICON_PATHS:
+        if path.is_file():
+            icon = QIcon(str(path))
+            if not icon.isNull():
+                return icon
+    # Fallback: generate a simple colored icon
+    pixmap = QPixmap(64, 64)
+    pixmap.fill(QColor("#0a0e14"))
+    return QIcon(pixmap)
 
 
 def _single_instance_lock() -> QLockFile:
@@ -54,6 +70,22 @@ def _wait_for_dashboard(timeout_seconds: float = 10.0) -> bool:
         except OSError:
             time.sleep(0.25)
     return False
+
+
+def _check_paper_only_policy() -> tuple[bool, str]:
+    from spectra_alpha2.desktop import _read_env
+
+    core_env = _read_env(Path.home() / "SpectraFinance-Alpha2" / "spectra-finance-core" / ".env.core")
+    api_env = _read_env(Path.home() / "SpectraFinance-Alpha2" / "spectra-hummingbot-api" / ".env")
+    if core_env.get("SPECTRA_PAPER_ONLY") != "true":
+        return False, "SPECTRA_PAPER_ONLY is not true"
+    if core_env.get("SPECTRA_ALLOW_LIVE_EXECUTION") != "false":
+        return False, "Live execution is not disabled"
+    if api_env.get("SPECTRA_PAPER_ONLY") != "true":
+        return False, "API paper-only flag is not true"
+    if api_env.get("SPECTRA_ALLOW_LIVE_EXECUTION") != "false":
+        return False, "API live execution is not disabled"
+    return True, "Paper-only policy verified"
 
 
 def _make_splash_pixmap() -> QPixmap:
@@ -135,6 +167,7 @@ def main(argv=None) -> int:
     app.setApplicationName("Spectra Finance Alpha 2.0")
     app.setApplicationDisplayName("Spectra Finance Alpha 2.0")
     app.setOrganizationName("Spectra Finance")
+    app.setWindowIcon(_load_icon())
 
     lock = _single_instance_lock()
 
@@ -180,6 +213,7 @@ def main(argv=None) -> int:
 
     window = QWidget()
     window.setWindowTitle("Spectra Finance Alpha 2.0 — Where Intelligence Commands Capital")
+    window.setWindowIcon(_load_icon())
     window.resize(1280, 820)
     view = QWebEngineView(window)
     view.setUrl(QUrl(f"http://127.0.0.1:{DASHBOARD_PORT}/"))

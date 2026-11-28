@@ -1,11 +1,11 @@
 [Desktop Entry]
-Version=1.0
-Type=Application
 Name=Spectra Finance Alpha 2.0
-GenericName=Paper Trading Dashboard
-Comment=Open the local Spectra Finance Alpha 2.0 command center
-Exec=@SPECTRA_EXEC@
-Icon=spectra-finance-alpha2
+Comment=AI-Driven Financial & Capital Management
+Exec=spectra-alpha2-desktop
+Icon=spectra-alpha2
+Type=Application
+Categories=Finance;Office;
 Terminal=false
-Categories=Office;Utility;
 StartupNotify=true
+StartupWMClass=Spectra Finance Alpha 2.0
+Keywords=spectra;finance;trading;paper;alpha;
