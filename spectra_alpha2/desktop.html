@@ -452,14 +452,22 @@ tr:hover td{background:#1a2535}
     </div>
     <div class="hint" id="intelConfigMessage" data-bind="intelConfigMessage">Credentials are stored in the OS credential store when available. Nothing is written to .env.</div>
     <div class="hint" id="intelStorageNote" data-bind="intelStorageNote" style="margin-top:8px"></div>
-    <div class="pool" style="margin-top:12px"><span class="pool-label">Current model</span>
+    <div class="pool" style="margin-top:12px"><span class="pool-label">Automatic model selection</span><b id="autoSelection" data-bind="autoSelection" class="pill good">Enabled</b></div>
+    <div class="pool"><span class="pool-label">Current task</span><b id="currentTask" data-bind="currentTask">—</b></div>
+    <div class="pool"><span class="pool-label">Selected model</span><b id="currentModel" data-bind="currentModel">—</b></div>
+    <div class="pool"><span class="pool-label">Why this model</span><b id="selectionWhy" data-bind="selectionWhy" style="font-size:11px">—</b></div>
+    <div class="pool"><span class="pool-label">Context capacity</span><b id="contextCapacity" data-bind="contextCapacity">—</b></div>
+    <div class="pool"><span class="pool-label">Remaining request context</span><b id="contextRemaining" data-bind="contextRemaining">—</b></div>
+    <div class="pool"><span class="pool-label">Last token usage</span><b id="lastUsage" data-bind="lastUsage">—</b></div>
+    <div class="pool"><span class="pool-label">Manual override (optional)</span>
      <select id="modelSelect" data-bind="modelSelect" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px Inter,sans-serif;max-width:100%"></select>
     </div>
-    <div class="pool"><span class="pool-label">Free-only policy</span><b class="pill good">Enforced</b></div>
+    <div class="pool"><span class="pool-label">Free-only policy</span><b class="pill good">Enforced · verified $0 before execution</b></div>
     <div class="pool"><span class="pool-label">Paid fallback</span><b class="pill good">Disabled · strict $0</b></div>
-    <div class="pool"><span class="pool-label">Failover order</span><b id="failoverOrder" data-bind="failoverOrder" style="font-size:11px">—</b></div>
-    <div class="hint" style="margin-top:10px">Approved free models (expanding this list requires explicit Architect approval):</div>
+    <div class="pool"><span class="pool-label">Recent failures / failovers</span><b id="failoverOrder" data-bind="failoverOrder" style="font-size:11px">—</b></div>
+    <div class="hint" style="margin-top:10px">Approved, verified-free models (adding candidates requires explicit Architect approval):</div>
     <ul id="approvedModels" data-bind="approvedModels" style="margin:6px 0 0 18px;font-size:11px;color:var(--muted);line-height:1.7"></ul>
+    <div class="hint" id="catalogNote" data-bind="catalogNote" style="margin-top:8px"></div>
    </article>
 
    <div class="section"><h2>First-run readiness</h2><span class="sub">Guided setup and system preparation</span></div>
@@ -683,11 +691,25 @@ async function loadIntelligenceConfig(){
   setClass('intelConfigured','pill '+(d.configured?'good':'warn'));
   setText('intelBackend',d.credential_backend==='secret-service'?'OS Secret Service':'Private 0600 file');
   setText('intelStorageNote',d.storage_note||'');
+  setText('autoSelection',d.automatic_selection?'Enabled':'Disabled · manual override');
+  setClass('autoSelection','pill '+(d.automatic_selection?'good':'warn'));
+  setText('currentTask',d.current_task_label||'No request routed yet');
+  setText('currentModel',d.current_model||'—');
+  setText('selectionWhy',(d.selection_explanation||[]).join(' · ')||'Automatic routing will explain each decision here.');
+  setText('contextCapacity',d.context?text(d.context.context_window)+' tokens':'—');
+  setText('contextRemaining',d.context?text(d.context.remaining_tokens)+' tokens'+(d.context.summarized?' · summarized':''):'—');
+  setText('lastUsage',d.last_usage&&d.last_usage.input_tokens!==undefined?'in '+text(d.last_usage.input_tokens)+' / out '+text(d.last_usage.output_tokens):'—');
+  setText('failoverOrder',(d.recent_failures||[]).length?(d.recent_failures||[]).map(f=>f.model+' ('+f.reason+' ×'+f.count+')').join(' · '):'No failures recorded');
+  const pool=d.approved_pool||[];
   const sel=$('modelSelect');sel.innerHTML='';
-  (d.approved_models||[]).forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=m;sel.appendChild(o)});
-  sel.value=d.selected_model;
-  setText('failoverOrder',(d.failover_order||[]).join(' → ')||'No approved free models available');
-  $('approvedModels').innerHTML=(d.approved_models||[]).length?(d.approved_models||[]).map(m=>'<li>'+esc(m)+'</li>').join(''):'<li>No approved free models available — Intelligence is unavailable.</li>';
+  const auto=document.createElement('option');auto.value='';auto.textContent='Automatic (recommended)';sel.appendChild(auto);
+  pool.forEach(m=>{const o=document.createElement('option');o.value=m.id;o.textContent=m.id;sel.appendChild(o)});
+  sel.value=d.manual_model_override||'';
+  $('approvedModels').innerHTML=pool.length?pool.map(m=>'<li>'+esc(m.id)+' · '+text(m.context_length)+' ctx · tools '+(m.supports_tools?'yes':'no')+'</li>').join(''):'<li>No approved model with verified $0 pricing — Intelligence is unavailable.</li>';
+  const notes=[];
+  if((d.unavailable_or_unverified||[]).length)notes.push('Unverified/unavailable approved IDs: '+d.unavailable_or_unverified.join(', '));
+  if((d.discovered_unapproved||[]).length)notes.push((d.discovered_unapproved||[]).length+' free candidates discovered but NOT approved for execution.');
+  setText('catalogNote',notes.join(' · ')||'Pricing verified from live provider metadata before execution.');
  }catch(e){intelMessage('Configuration unavailable: '+e.message,false)}
 }
 async function postIntel(path,body,onDone){
@@ -708,7 +730,8 @@ $('testProvider').addEventListener('click',async()=>{
  await postIntel('/api/intelligence/test',{},d=>{intelMessage('Connection verified with '+d.model+'.',true)});
 });
 $('modelSelect').addEventListener('change',async e=>{
- await postIntel('/api/intelligence/model',{model:e.target.value},d=>{intelMessage('Model set to '+d.selected_model+'.',true);loadIntelligenceConfig()});
+ const model=e.target.value;
+ await postIntel('/api/intelligence/model',{model:model},d=>{intelMessage(model?'Manual override set to '+model+'.':'Automatic model selection restored.',true);loadIntelligenceConfig()});
 });
 $('providerSelect').addEventListener('change',()=>intelMessage('OpenRouter is the only approved provider.',false));
 loadIntelligenceConfig();

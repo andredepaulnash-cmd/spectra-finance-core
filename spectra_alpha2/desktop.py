@@ -13,12 +13,15 @@ import re
 import shutil
 import socket
 import sqlite3
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import subprocess
 import urllib.error
 import urllib.request
+
+from spectra_alpha2 import intelligence
 
 
 INSTALL_DIR = Path(os.environ.get("SPECTRA_ALPHA2_HOME", Path.home() / "SpectraFinance-Alpha2"))
@@ -280,7 +283,8 @@ def readiness_payload() -> dict:
         core_error = str(exc)[:300]
         if "state improper" in str(exc).lower() or "not running" in str(exc).lower():
             core_status = "stopped"
-    model = _load_intelligence_config()["selected_model"]
+    override = _load_intelligence_config()["manual_model_override"]
+    model = override or DEFAULT_MODEL
     model_error = _validate_model(model)
     key, _source = _read_api_key()
     has_key = bool(key)
@@ -354,6 +358,10 @@ def _validate_model(model: str) -> str | None:
 # Intelligence is independent of Core. It cannot place orders or authorize
 # capital. The key never enters frontend assets, logs, API responses, or .env.
 OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
+MODEL_CATALOG_CACHE: dict = {"at": 0.0, "payload": None}
+ORCHESTRATOR: "intelligence.IntelligenceOrchestrator | None" = None
+ORCHESTRATOR_LOCK = threading.Lock()
 CREDENTIAL_SERVICE = "spectra-finance-alpha2"
 CREDENTIAL_ACCOUNT = "openrouter-api-key"
 INTELLIGENCE_DIR = Path.home() / ".config" / "spectra-alpha2"
@@ -509,46 +517,83 @@ def _load_intelligence_config() -> dict:
             config = loaded
     except (OSError, json.JSONDecodeError):
         pass
-    selected = config.get("selected_model", DEFAULT_MODEL)
-    if _validate_model(selected):
-        selected = DEFAULT_MODEL
-    return {"selected_model": selected}
+    override = config.get("manual_model_override")
+    if override and _validate_model(str(override)):
+        override = None
+    return {"manual_model_override": override}
 
 
 def _save_intelligence_config(config: dict) -> None:
     _ensure_private_dir()
     fd = os.open(INTELLIGENCE_CONFIG_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump({"selected_model": config.get("selected_model", DEFAULT_MODEL)}, handle)
+        json.dump({"manual_model_override": config.get("manual_model_override")}, handle)
     os.chmod(INTELLIGENCE_CONFIG_FILE, 0o600)
 
 
-def _model_order(selected: str) -> list[str]:
-    """Failover order: selected approved free model first, then approved free models only."""
-    if _validate_model(selected):
-        selected = DEFAULT_MODEL
-    return [selected] + sorted(m for m in APPROVED_FREE_MODELS if m != selected)
+def _openrouter_models() -> dict:
+    """Public model metadata. Used only to verify $0 pricing and capabilities."""
+    now = time.time()
+    cached = MODEL_CATALOG_CACHE.get("payload")
+    if cached is not None and now - MODEL_CATALOG_CACHE["at"] < 1800:
+        return cached
+    request = urllib.request.Request(OPENROUTER_MODELS_URL)
+    with urllib.request.urlopen(request, timeout=15) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("Model metadata was not an object")
+    MODEL_CATALOG_CACHE["payload"] = payload
+    MODEL_CATALOG_CACHE["at"] = now
+    return payload
+
+
+def _orchestrator() -> "intelligence.IntelligenceOrchestrator":
+    global ORCHESTRATOR
+    with ORCHESTRATOR_LOCK:
+        if ORCHESTRATOR is None:
+            ORCHESTRATOR = intelligence.IntelligenceOrchestrator(
+                approved_models=APPROVED_FREE_MODELS,
+                metadata_loader=_openrouter_models,
+                request_fn=_provider_request_detailed,
+                metrics_path=INTELLIGENCE_DIR / "intelligence_metrics.json",
+            )
+        return ORCHESTRATOR
 
 
 def intelligence_config_payload() -> dict:
     """Status only. This response never contains a credential value."""
     key, source = _read_api_key()
-    selected = _load_intelligence_config()["selected_model"]
+    override = _load_intelligence_config()["manual_model_override"]
     backend = _credential_backend()
+    try:
+        trace = _orchestrator().trace()
+    except Exception:
+        trace = {}
+    last = trace.get("last_decision") or {}
+    pool = trace.get("approved_pool") or []
     return {
         "provider": "openrouter",
         "configured": bool(key),
         "credential_source": source if key else "none",
         "credential_backend": backend,
         "api_key_value": None,
-        "approved_models": sorted(APPROVED_FREE_MODELS),
-        "selected_model": selected,
-        "failover_order": _model_order(selected),
+        "automatic_selection": override is None,
+        "manual_model_override": override,
+        "current_model": last.get("selected") or override,
+        "current_task": last.get("task"),
+        "current_task_label": last.get("task_description"),
+        "selection_explanation": last.get("why") or [],
+        "approved_pool": pool,
+        "available_approved_models": [m["id"] for m in pool],
+        "discovered_unapproved": trace.get("discovered_unapproved") or [],
+        "unavailable_or_unverified": trace.get("unavailable_or_unverified_approved") or [],
+        "context": last.get("context") or {},
+        "last_usage": last.get("usage") or {},
+        "recent_failures": trace.get("recent_failures") or [],
+        "strict_zero_policy": True,
         "policy": {
-            "free_only": True,
-            "no_paid_fallback": True,
-            "strict_budget_usd": 0,
-            "provider_discovery": False,
+            "free_only": True, "no_paid_fallback": True, "strict_budget_usd": 0,
+            "pricing_verified_before_execution": True,
             "allowlist_approval_required": True,
         },
         "storage_note": (
@@ -560,27 +605,18 @@ def intelligence_config_payload() -> dict:
 
 
 def _reason_detail(reason: str | None) -> str:
-    return PROVIDER_REASONS.get(reason or "provider_error", PROVIDER_REASONS["provider_error"])
+    return intelligence.explain(reason)
 
 
-def _provider_request(api_key: str, model: str, message: str, *, max_tokens: int, timeout: int) -> tuple[str | None, str | None]:
-    """One bounded OpenRouter request. Returns (content, error_reason)."""
-    if _validate_model(model):
-        return None, "no_approved_model"
+def _provider_request_detailed(api_key: str, model: str, messages: list[dict], *,
+                               max_tokens: int, timeout: int) -> dict:
+    """One bounded OpenRouter request. Returns content, error, usage and rate limits."""
+    if model not in APPROVED_FREE_MODELS:
+        return {"content": None, "error": "no_approved_model", "usage": {}, "rate_limits": {}}
     request = urllib.request.Request(
         OPENROUTER_CHAT_URL,
         data=json.dumps({
-            "model": model,
-            "messages": [
-                {"role": "system", "content": (
-                    "You are Spectra, the AI intelligence of Spectra Finance Alpha 2.0. "
-                    "You are a financial analysis assistant. You do not execute trades. "
-                    "You analyze, explain, and recommend. Paper trading only. "
-                    "Be concise and professional."
-                )},
-                {"role": "user", "content": message},
-            ],
-            "max_tokens": max_tokens,
+            "model": model, "messages": messages, "max_tokens": max_tokens,
         }).encode("utf-8"),
         headers={
             "Authorization": "Bearer " + api_key,
@@ -592,74 +628,87 @@ def _provider_request(api_key: str, model: str, message: str, *, max_tokens: int
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             body = json.loads(response.read().decode("utf-8"))
+            headers = response.headers
     except urllib.error.HTTPError as exc:
         code = exc.code
         if code in (401, 403):
-            return None, "invalid_credential"
-        if code == 402:
-            return None, "paid_requirement"
-        if code == 429:
-            return None, "rate_limited"
-        if 500 <= code < 600:
-            return None, "provider_outage"
-        return None, "provider_error"
-    except (urllib.error.URLError, TimeoutError, socket.timeout, OSError):
-        return None, "network_failure"
+            error = "invalid_credential"
+        elif code == 402:
+            error = "paid_requirement"
+        elif code == 429:
+            error = "rate_limited"
+        elif 500 <= code < 600:
+            error = "provider_outage"
+        else:
+            error = "provider_error"
+        try:
+            text = (exc.read(2048) or b"").decode("utf-8", errors="replace").lower()
+            if "context" in text or "token limit" in text:
+                error = "context_overflow"
+            elif "tool" in text or "structured" in text:
+                error = "unsupported_capability"
+            elif "malformed" in text or "invalid request" in text:
+                error = "malformed_request"
+        except Exception:
+            pass
+        return {"content": None, "error": error, "usage": {}, "rate_limits": {}}
+    except socket.timeout:
+        return {"content": None, "error": "timeout", "usage": {}, "rate_limits": {}}
+    except (urllib.error.URLError, OSError):
+        return {"content": None, "error": "network_failure", "usage": {}, "rate_limits": {}}
     except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
-        return None, "provider_error"
+        return {"content": None, "error": "provider_error", "usage": {}, "rate_limits": {}}
+    usage_raw = body.get("usage") if isinstance(body, dict) and isinstance(body.get("usage"), dict) else {}
+    usage = {
+        "input_tokens": usage_raw.get("prompt_tokens"),
+        "output_tokens": usage_raw.get("completion_tokens"),
+        "total_tokens": usage_raw.get("total_tokens"),
+    }
+    rate_limits: dict = {}
+    for header, key in (("x-ratelimit-remaining-tokens", "remaining_tokens"),
+                        ("x-ratelimit-remaining-requests", "remaining_requests"),
+                        ("x-ratelimit-reset", "reset")):
+        value = headers.get(header) if headers else None
+        if value is not None:
+            try:
+                rate_limits[key] = int(float(value))
+            except (TypeError, ValueError):
+                pass
     choices = body.get("choices", []) if isinstance(body, dict) else []
     if not choices:
-        return None, "no_choices"
-    content = choices[0].get("message", {}).get("content")
-    return (content or ""), None
+        return {"content": None, "error": "no_choices", "usage": usage, "rate_limits": rate_limits}
+    return {"content": choices[0].get("message", {}).get("content") or "",
+            "error": None, "usage": usage, "rate_limits": rate_limits}
+
+
+def _provider_request(api_key: str, model: str, message: str, *,
+                      max_tokens: int, timeout: int) -> tuple[str | None, str | None]:
+    """Compatibility wrapper: one message, no history."""
+    if model not in APPROVED_FREE_MODELS:
+        return None, "no_approved_model"
+    messages = [{"role": "system", "content": intelligence.SYSTEM_PROMPT},
+                {"role": "user", "content": message}]
+    result = _provider_request_detailed(api_key, model, messages,
+                                        max_tokens=max_tokens, timeout=timeout)
+    return result.get("content"), result.get("error")
 
 
 def test_provider_connection() -> dict:
-    """Non-trading provider test using only approved free models."""
+    """Non-trading provider test through the adaptive orchestrator."""
     key, source = _read_api_key()
-    if not key:
-        return {"ok": False, "reason": "no_credential", "detail": _reason_detail("no_credential")}
-    if not APPROVED_FREE_MODELS:
-        return {"ok": False, "reason": "no_approved_model", "detail": _reason_detail("no_approved_model")}
-    selected = _load_intelligence_config()["selected_model"]
-    errors = []
-    for model in _model_order(selected):
-        _, error = _provider_request(key, model, "Reply with the single word: ready",
-                                     max_tokens=8, timeout=10)
-        if error is None:
-            return {"ok": True, "reason": "ok", "model": model,
-                    "credential_source": source, "detail": "OpenRouter connection verified on an approved free model."}
-        errors.append(error)
-        if error in {"invalid_credential", "paid_requirement", "no_approved_model"}:
-            break
-    reason = "all_models_failed" if len(errors) > 1 else (errors[0] if errors else "provider_error")
-    return {"ok": False, "reason": reason, "detail": _reason_detail(reason),
-            "credential_source": source, "attempted_models": len(errors)}
+    result = _orchestrator().test(key)
+    return {"ok": result["ok"], "reason": result["reason"], "detail": result["detail"],
+            "model": result.get("model"), "task": result.get("task"),
+            "credential_source": source}
 
 
-def _chat_reply(message: str) -> str:
-    """Return a reply from Spectra Intelligence using approved free models only."""
-    api_key, source = _read_api_key()
-    if not api_key:
-        return (
-            "Intelligence is not configured. Add an OpenRouter API key in "
-            "Settings → Intelligence Configuration. Only approved free models are used "
-            "(no paid fallback). Core status: "
-            + ("online" if _core_status_online() else "stopped") + "."
-        )
-    models = _model_order(_load_intelligence_config()["selected_model"])
-    if not models:
-        return "Intelligence unavailable: " + _reason_detail("no_approved_model")
-    errors = []
-    for model in models:
-        content, error = _provider_request(api_key, model, message, max_tokens=500, timeout=30)
-        if error is None:
-            return content or "Model returned no content."
-        errors.append(error)
-        if error in {"invalid_credential", "paid_requirement", "no_approved_model"}:
-            break
-    reason = "all_models_failed" if len(errors) > 1 else (errors[0] if errors else "provider_error")
-    return "Intelligence unavailable: " + _reason_detail(reason)
+def _chat_reply(message: str, history: list[dict] | None = None) -> str:
+    """Reply via adaptive routing. No Core dependency and no trading capability."""
+    api_key, _source = _read_api_key()
+    result = _orchestrator().respond(
+        api_key, message, history=history,
+        manual_override=_load_intelligence_config()["manual_model_override"])
+    return result["reply"]
 
 
 def _core_status_online() -> bool:
@@ -728,6 +777,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
             self._json(200, readiness_payload())
         elif self.path == "/api/intelligence/config":
             self._json(200, intelligence_config_payload())
+        elif self.path == "/api/intelligence/trace":
+            self._json(200, _orchestrator().trace())
         elif self.path == "/api/conversations":
             self._json(200, {"conversations": _list_conversations()})
         elif self.path.startswith("/api/conversations/") and self.path.endswith("/messages"):
@@ -810,15 +861,17 @@ class DesktopHandler(BaseHTTPRequestHandler):
         elif route == "/api/intelligence/api-key/remove":
             result = _remove_api_key()
         elif route == "/api/intelligence/model":
-            model = str(payload.get("model", ""))
-            error = _validate_model(model)
-            if error:
-                self._json(400, {"ok": False, "reason": "unapproved_model", "detail": error})
-                return
+            model = str(payload.get("model", "")).strip()
+            if model:
+                error = _validate_model(model)
+                if error:
+                    self._json(400, {"ok": False, "reason": "unapproved_model", "detail": error})
+                    return
             config = _load_intelligence_config()
-            config["selected_model"] = model
+            config["manual_model_override"] = model or None
             _save_intelligence_config(config)
-            result = {"ok": True, "selected_model": model}
+            result = {"ok": True, "manual_model_override": model or None,
+                      "automatic_selection": not bool(model)}
         elif route == "/api/intelligence/test":
             result = test_provider_connection()
         else:
@@ -871,8 +924,9 @@ class DesktopHandler(BaseHTTPRequestHandler):
             conv_id = payload.get("conversation_id") if isinstance(payload, dict) else None
             if not conv_id:
                 conv_id = _create_conversation(message.strip()[:40])
+            history = _get_messages(conv_id)
             _add_message(conv_id, "user", message.strip())
-            reply = _chat_reply(message.strip())
+            reply = _chat_reply(message.strip(), history=history)
             _add_message(conv_id, "assistant", reply)
             self._json(200, {"reply": reply, "conversation_id": conv_id})
         except (ValueError, json.JSONDecodeError) as exc:
