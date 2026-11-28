@@ -295,6 +295,7 @@ class PortfolioSupervisor:
                         position=position, candidate=candidate,
                         lots=state["lots"], shards=state["shards"], steps=state["steps"],
                         recovery_available=Decimal(snapshot["pools"]["RECOVERY"]["available"]),
+                        initial_available=Decimal(snapshot["pools"]["INITIAL"]["available"]),
                         asset_exposure=Decimal(position.get("gross_committed") or 0))
                 if blocks:
                     stages["recovery_engine"] = "partial"
