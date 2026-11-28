@@ -3,30 +3,193 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#10151d">
+<meta name="theme-color" content="#0a0e14">
 <title>Spectra Finance Alpha 2.0</title>
 <style>
-:root{color-scheme:dark;--bg:#0a0e14;--panel:#141922;--panel2:#1a2230;--line:#2a3545;--text:#e2e8f0;--muted:#94a3b8;--violet:#8b5cf6;--cyan:#22d3ee;--accent:#22d3ee;--good:#34d399;--warn:#fbbf24;--bad:#f87171}
-html{min-height:100%;height:auto;overflow-y:auto;overflow-x:hidden}*{box-sizing:border-box}body{min-height:100vh;height:auto;overflow-y:auto;overflow-x:hidden;margin:0;background:radial-gradient(1000px 500px at 85% -20%,#213447 0%,transparent 65%),var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}
-main{max-width:1240px;margin:0 auto;padding:28px 24px 48px}.top{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:24px}.brand{display:flex;align-items:center;gap:14px}.mark{width:46px;height:46px;border-radius:14px;background:linear-gradient(145deg,#8b5cf6,#22d3ee);display:grid;place-items:center;color:#fff;font-weight:900;font-size:24px;box-shadow:0 8px 28px #8b5cf630}.eyebrow{color:var(--violet);font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}.title{font-size:25px;font-weight:750;letter-spacing:-.035em}.sub{color:var(--muted);font-size:12px}.status{display:flex;align-items:center;gap:8px;padding:9px 13px;border:1px solid var(--line);border-radius:999px;background:#17222e}.dot{width:8px;height:8px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 4px #f0c67420}.dot.good{background:var(--good);box-shadow:0 0 0 4px #75d6a520}.dot.bad{background:var(--bad);box-shadow:0 0 0 4px #ef858520}
-.safety{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;margin:18px 0 22px;border:1px solid #3b2f5e;border-radius:14px;background:#1a1530}.safety strong{color:#c4b5fd}.safety span{color:#a5b4fc;font-size:12px}
-.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}.card{background:linear-gradient(160deg,var(--panel),#151d27);border:1px solid var(--line);border-radius:15px;padding:17px;min-width:0}.metric-label{color:var(--muted);font-size:12px}.metric{font-size:25px;font-weight:750;letter-spacing:-.04em;margin-top:7px;font-variant-numeric:tabular-nums}.metric.small{font-size:18px}.hint{font-size:11px;color:var(--muted);margin-top:4px}.section{display:flex;align-items:center;justify-content:space-between;margin:26px 0 12px;gap:12px}.section h2{font-size:15px;margin:0;letter-spacing:-.01em}.actions{display:flex;flex-wrap:wrap;gap:9px}.button{border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text);padding:10px 13px;font:600 12px/1.2 Inter,system-ui,sans-serif;cursor:pointer}.button:hover{border-color:#68869d;background:#26364a}.button.primary{background:#5b21b6;border-color:#7c3aed;color:#f5f3ff}.button.danger{border-color:#704343;color:#ffb5b5}.button:disabled{opacity:.5;cursor:wait}.split{display:grid;grid-template-columns:1.2fr .8fr;gap:13px}.pool{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}.pool:last-child{border:0}.pool b{font-variant-numeric:tabular-nums}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;padding:10px 9px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-weight:600}td{font-variant-numeric:tabular-nums}.pill{display:inline-block;padding:3px 8px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:10px}.pill.good{color:var(--good);border-color:#35675e}.pill.bad{color:var(--bad);border-color:#704343}.log{height:220px;overflow:auto;white-space:pre-wrap;background:#0c1118;border:1px solid var(--line);border-radius:10px;padding:12px;color:#b5c4d4;font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}.footer{color:var(--muted);font-size:11px;text-align:center;margin-top:28px}.toast{position:fixed;right:20px;bottom:20px;max-width:360px;background:#233345;border:1px solid #496077;padding:12px 15px;border-radius:12px;box-shadow:0 12px 40px #0008;display:none}.toast.show{display:block}
-@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.split{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}}@media(max-width:480px){main{padding:18px 13px}.grid{gap:8px}.card{padding:13px}.metric{font-size:21px}.title{font-size:21px}.section{align-items:flex-start;flex-direction:column}}
+:root{
+  color-scheme:dark;
+  --bg:#0a0e14;--bg2:#0f1419;--panel:#141922;--panel2:#1a2230;--panel3:#1f2a3a;
+  --line:#2a3545;--line2:#3a4a5f;
+  --text:#e2e8f0;--muted:#94a3b8;--dim:#64748b;
+  --violet:#8b5cf6;--cyan:#22d3ee;--silver:#cbd5e1;
+  --good:#34d399;--warn:#fbbf24;--bad:#f87171;
+  --glow-violet:0 0 20px #8b5cf630;--glow-cyan:0 0 20px #22d3ee20;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;background:radial-gradient(ellipse 800px 400px at 80% -10%,#1a1033 0%,transparent 60%),radial-gradient(ellipse 600px 300px at 10% 110%,#0d1a2a 0%,transparent 60%),var(--bg);color:var(--text);font:14px/1.5 "Inter",ui-sans-serif,system-ui,-apple-system,sans-serif;overflow-x:hidden}
+main{max-width:1320px;margin:0 auto;padding:24px 28px 48px}
+
+/* Header */
+.top{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:16px}
+.orbital-mark{width:52px;height:52px;position:relative;flex-shrink:0}
+.orbital-mark svg{width:100%;height:100%}
+.brand-text .eyebrow{color:var(--violet);font-size:10px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;margin-bottom:2px}
+.brand-text .title{font-size:22px;font-weight:750;letter-spacing:-.03em;line-height:1.1}
+.brand-text .sub{color:var(--muted);font-size:11px;margin-top:2px}
+.status-pill{display:flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:12px;font-weight:500}
+.status-dot{width:8px;height:8px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 3px #fbbf2420;transition:all .3s}
+.status-dot.good{background:var(--good);box-shadow:0 0 0 3px #34d39920}
+.status-dot.bad{background:var(--bad);box-shadow:0 0 0 3px #f8717120}
+
+/* Safety banner */
+.safety{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 18px;margin:0 0 20px;border:1px solid #3b2f5e;border-radius:12px;background:linear-gradient(90deg,#1a1530,#141922)}
+.safety-left{display:flex;align-items:center;gap:10px}
+.safety-icon{width:20px;height:20px;border-radius:6px;background:linear-gradient(135deg,#8b5cf6,#22d3ee);display:grid;place-items:center;color:#fff;font-size:11px;font-weight:900}
+.safety strong{color:#c4b5fd;font-size:13px}
+.safety span{color:#a5b4fc;font-size:11px}
+.pill{display:inline-block;padding:3px 10px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:10px;font-weight:600;letter-spacing:.05em}
+.pill.good{color:var(--good);border-color:#1e4a3a;background:#0f2a22}
+.pill.bad{color:var(--bad);border-color:#4a1e1e;background:#2a1515}
+.pill.warn{color:var(--warn);border-color:#4a3a1e;background:#2a2215}
+
+/* Grid */
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.card{background:linear-gradient(160deg,var(--panel),#12181f);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0;position:relative;overflow:hidden}
+.card::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--violet),transparent);opacity:.4}
+.card:hover{border-color:#3a4a5f}
+.metric-label{color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+.metric{font-size:24px;font-weight:750;letter-spacing:-.04em;margin-top:6px;font-variant-numeric:tabular-nums}
+.metric.small{font-size:18px}
+.hint{font-size:11px;color:var(--dim);margin-top:4px}
+
+/* Sections */
+.section{display:flex;align-items:center;justify-content:space-between;margin:24px 0 10px;gap:12px}
+.section h2{font-size:14px;margin:0;letter-spacing:-.01em;font-weight:700;color:var(--silver)}
+.section .sub{color:var(--muted);font-size:11px}
+
+/* Buttons */
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.button{border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);padding:9px 14px;font:600 11px/1.2 "Inter",system-ui,sans-serif;cursor:pointer;transition:all .15s}
+.button:hover{border-color:#5a6a7f;background:#26364a}
+.button.primary{background:linear-gradient(135deg,#6d28d9,#7c3aed);border-color:#7c3aed;color:#f5f3ff}
+.button.primary:hover{background:linear-gradient(135deg,#7c3aed,#8b5cf6)}
+.button.danger{border-color:#7f1d1d;color:#fca5a5}
+.button:disabled{opacity:.4;cursor:wait}
+.button.warn{border-color:#78350f;color:#fcd34d}
+
+/* Split layout */
+.split{display:grid;grid-template-columns:1.1fr .9fr;gap:12px;margin-bottom:16px}
+.pool{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.pool:last-child{border:0}.pool b{font-variant-numeric:tabular-nums}
+.pool-label{color:var(--muted);font-size:12px}
+
+/* Table */
+.table-wrap{overflow:auto;border-radius:12px;border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em;background:var(--panel2)}
+td{font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+tr:hover td{background:#1a2535}
+
+/* Log */
+.log{height:200px;overflow:auto;white-space:pre-wrap;background:#080c12;border:1px solid var(--line);border-radius:10px;padding:12px;color:#94a3b8;font:11px/1.5 "JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace}
+
+/* Visualization area */
+.viz-card{background:linear-gradient(160deg,var(--panel),#0e1319);border:1px solid var(--line);border-radius:14px;padding:20px;min-height:200px;position:relative;overflow:hidden}
+.viz-card::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--violet),var(--cyan),transparent);opacity:.6}
+.viz-title{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin-bottom:12px}
+.viz-content{display:flex;align-items:center;justify-content:center;min-height:160px}
+.orbital-viz{position:relative;width:180px;height:180px}
+.orbital-viz .ring{position:absolute;border-radius:50%;border:1.5px solid;border-color:var(--violet);opacity:.3;animation:orbit 8s linear infinite}
+.orbital-viz .ring:nth-child(2){width:120px;height:120px;top:30px;left:30px;border-color:var(--cyan);animation-duration:6s;animation-direction:reverse}
+.orbital-viz .ring:nth-child(3){width:60px;height:60px;top:60px;left:60px;border-color:var(--violet);animation-duration:4s}
+.orbital-viz .core{position:absolute;top:70px;left:70px;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle,#8b5cf6,#22d3ee);display:grid;place-items:center;color:#fff;font-weight:900;font-size:18px;box-shadow:0 0 30px #8b5cf640}
+.viz-status{position:absolute;bottom:12px;left:12px;right:12px;display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.viz-status .val{color:var(--cyan);font-weight:600}
+.viz-offline{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:160px;color:var(--muted);text-align:center}
+.viz-offline .icon{font-size:32px;margin-bottom:8px;opacity:.5}
+.viz-offline .msg{font-size:13px;color:var(--dim)}
+
+/* Animation */
+@keyframes orbit{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+@keyframes pulse{0%,100%{opacity:.6}50%{opacity:1}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.card{animation:fadeIn .3s ease-out}
+@media(prefers-reduced-motion:reduce){.orbital-viz .ring{animation:none}.card{animation:none}}
+
+/* Footer */
+.footer{color:var(--muted);font-size:11px;text-align:center;margin-top:28px;padding-top:16px;border-top:1px solid var(--line)}
+.toast{position:fixed;right:20px;bottom:20px;max-width:380px;background:#1e293b;border:1px solid #334155;padding:12px 16px;border-radius:12px;box-shadow:0 12px 40px #0008;display:none;z-index:100}
+.toast.show{display:block;animation:fadeIn .2s ease-out}
+
+/* Responsive */
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.split{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}.orbital-viz{width:140px;height:140px}}
+@media(max-width:500px){main{padding:16px 12px}.grid{gap:8px}.card{padding:12px}.metric{font-size:20px}.title{font-size:18px}.section{align-items:flex-start;flex-direction:column}}
 </style>
 </head>
 <body>
 <main>
 <header class="top">
- <div class="brand"><div class="mark">S</div><div><div class="eyebrow">Spectra Finance</div><div class="title">Alpha 2.0 Command Center</div><div class="sub">Local desktop dashboard · simulated portfolio</div></div></div>
- <div class="status"><span id="healthDot" class="dot"></span><span id="healthText">Connecting to paper engine…</span></div>
+ <div class="brand">
+  <div class="orbital-mark">
+   <svg viewBox="0 0 52 52" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="og" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
+    <circle cx="26" cy="26" r="22" fill="none" stroke="url(#og)" stroke-width="1.5" opacity=".4"/>
+    <circle cx="26" cy="26" r="14" fill="none" stroke="#8b5cf6" stroke-width="1" opacity=".6"/>
+    <circle cx="26" cy="26" r="6" fill="none" stroke="#22d3ee" stroke-width="1" opacity=".8"/>
+    <text x="26" y="34" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="24" fill="#e2e8f0">S</text>
+    <circle cx="48" cy="26" r="2.5" fill="#22d3ee"/>
+   </svg>
+  </div>
+  <div class="brand-text">
+   <div class="eyebrow">Spectra Finance</div>
+   <div class="title">Alpha 2.0 Command Center</div>
+   <div class="sub">AI-Driven Financial &amp; Capital Management</div>
+  </div>
+ </div>
+ <div class="status-pill">
+  <span id="healthDot" class="status-dot"></span>
+  <span id="healthText">Connecting to paper engine…</span>
+ </div>
 </header>
-<section class="safety"><div><strong>Paper trading only</strong><br><span>Kraken public market data · simulated execution · no exchange credentials</span></div><span class="pill good">LIVE EXECUTION DISABLED</span></section>
+
+<section class="safety">
+ <div class="safety-left">
+  <div class="safety-icon">S</div>
+  <div><strong>Paper trading only</strong><br><span>Kraken public market data · simulated execution · no exchange credentials · live execution disabled</span></div>
+ </div>
+ <span class="pill good">LIVE EXECUTION DISABLED</span>
+</section>
+
 <div class="grid">
  <article class="card"><div class="metric-label">Configured paper equity</div><div class="metric">$25,000</div><div class="hint">Simulated account base (not verified balance)</div></article>
  <article class="card"><div class="metric-label">Initial-entry pool</div><div class="metric" id="initialAvailable">$6,250</div><div class="hint" id="initialHint">Configured allocation</div></article>
  <article class="card"><div class="metric-label">VCAP recovery pool</div><div class="metric" id="recoveryAvailable">$18,750</div><div class="hint" id="recoveryHint">Configured allocation</div></article>
- <article class="card"><div class="metric-label">Realized P&amp;L</div><div class="metric" id="realized">$0.00</div><div class="hint">Confirmed and reconciled only</div></article>
+ <article class="card"><div class="metric-label">Realized P&amp;L</div><div class="metric" id="realized">$0.00</div><div class="hint" id="realizedHint">Confirmed and reconciled only</div></article>
 </div>
+
+<div class="section"><h2>Capital intelligence</h2><span class="sub">Allocation, exposure, and position capacity</span></div>
+<div class="split">
+ <article class="card">
+  <div class="pool"><span class="pool-label">Initial budget</span><b id="initialBudget">$6,250.00</b></div>
+  <div class="pool"><span class="pool-label">Initial reserved</span><b id="initialReserved">—</b></div>
+  <div class="pool"><span class="pool-label">Initial spent</span><b id="initialSpent">—</b></div>
+  <div class="pool"><span class="pool-label">Initial available</span><b id="initialFree">—</b></div>
+  <div class="pool"><span class="pool-label">Recovery budget</span><b id="recoveryBudget">$18,750.00</b></div>
+  <div class="pool"><span class="pool-label">Recovery reserved</span><b id="recoveryReserved">—</b></div>
+  <div class="pool"><span class="pool-label">Recovery spent</span><b id="recoverySpent">—</b></div>
+  <div class="pool"><span class="pool-label">Recovery available</span><b id="recoveryFree">—</b></div>
+ </article>
+ <div class="viz-card">
+  <div class="viz-title">System state visualization</div>
+  <div class="viz-content">
+   <div class="orbital-viz">
+    <div class="ring" style="width:180px;height:180px;top:0;left:0"></div>
+    <div class="ring" style="width:120px;height:120px;top:30px;left:30px"></div>
+    <div class="ring" style="width:60px;height:60px;top:60px;left:60px"></div>
+    <div class="core">S</div>
+   </div>
+  </div>
+  <div class="viz-status">
+   <span>Core: <span class="val" id="vizCore">Offline</span></span>
+   <span>Positions: <span class="val" id="vizPositions">—</span> / 50</span>
+   <span>Target: <span class="val">50</span> · Max: <span class="val">74</span></span>
+  </div>
+ </div>
+</div>
+
 <div class="section"><h2>Engine controls</h2><div class="actions">
  <button class="button primary" data-action="start">Start engine</button>
  <button class="button" data-action="stop">Stop engine</button>
@@ -37,46 +200,41 @@ main{max-width:1240px;margin:0 auto;padding:28px 24px 48px}.top{display:flex;ali
  <button class="button" data-action="backup">Back up ledger</button>
  <button class="button" id="refresh">Refresh</button>
 </div></div>
+
 <div class="grid">
  <article class="card"><div class="metric-label">Open positions</div><div class="metric" id="positions">—</div><div class="hint">Target: 50 · Hard maximum: 74</div></article>
  <article class="card"><div class="metric-label">Active VCAP shards</div><div class="metric" id="shards">—</div><div class="hint">Maximum two per asset</div></article>
  <article class="card"><div class="metric-label">Manual review</div><div class="metric" id="manualReview">—</div><div class="hint">Requires Architect review</div></article>
  <article class="card"><div class="metric-label">Open lots</div><div class="metric" id="lots">—</div><div class="hint">Independently tracked lots</div></article>
 </div>
-<div class="section"><h2>Capital allocation</h2><span class="sub">Balances reflect the local Governor ledger</span></div>
-<div class="split">
- <article class="card">
-  <div class="pool"><span>Initial budget</span><b id="initialBudget">$6,250.00</b></div>
-  <div class="pool"><span>Initial reserved</span><b id="initialReserved">—</b></div>
-  <div class="pool"><span>Initial spent</span><b id="initialSpent">—</b></div>
-  <div class="pool"><span>Initial available</span><b id="initialFree">—</b></div>
-  <div class="pool"><span>Recovery budget</span><b id="recoveryBudget">$18,750.00</b></div>
-  <div class="pool"><span>Recovery reserved</span><b id="recoveryReserved">—</b></div>
-  <div class="pool"><span>Recovery spent</span><b id="recoverySpent">—</b></div>
-  <div class="pool"><span>Recovery available</span><b id="recoveryFree">—</b></div>
- </article>
- <article class="card">
-  <div class="pool"><span>Hummingbot paper API</span><b id="apiStatus" class="pill">Checking</b></div>
-  <div class="pool"><span>Spectra Core</span><b id="coreStatus" class="pill">Checking</b></div>
-  <div class="pool"><span>Execution connector</span><b class="pill good">kraken_paper_trade</b></div>
-  <div class="pool"><span>Live execution</span><b class="pill good">Disabled</b></div>
-  <div class="pool"><span>Desktop bind</span><b class="pill good">127.0.0.1 only</b></div>
-  <div class="hint" id="healthDetail" style="margin-top:16px">Waiting for local service health checks.</div>
- </article>
-</div>
+
 <div class="section"><h2>Open positions</h2><span class="sub" id="positionCount">Awaiting ledger</span></div>
 <article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Position ID</th><th>Status</th><th>Reference</th><th>Committed</th><th>Review</th></tr></thead><tbody id="positionRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
+
+<div class="section"><h2>System health</h2><span class="sub">Service status and diagnostics</span></div>
+<div class="split">
+ <article class="card">
+  <div class="pool"><span class="pool-label">Hummingbot paper API</span><b id="apiStatus" class="pill">Checking</b></div>
+  <div class="pool"><span class="pool-label">Spectra Core</span><b id="coreStatus" class="pill">Checking</b></div>
+  <div class="pool"><span class="pool-label">Execution connector</span><b class="pill good">kraken_paper_trade</b></div>
+  <div class="pool"><span class="pool-label">Live execution</span><b class="pill good">Disabled</b></div>
+  <div class="pool"><span class="pool-label">Desktop bind</span><b class="pill good">127.0.0.1 only</b></div>
+  <div class="hint" id="healthDetail" style="margin-top:16px">Waiting for local service health checks.</div>
+ </article>
+ <article class="card">
+  <div class="section" style="margin:0 0 8px"><h2>Spectra Intelligence</h2></div>
+  <div style="display:flex;gap:8px;margin-bottom:8px">
+   <input id="chatInput" type="text" placeholder="Ask Spectra about portfolio, markets, or system status…" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,system-ui,sans-serif">
+   <button class="button primary" id="chatSend">Send</button>
+  </div>
+  <div id="chatOutput" style="height:140px;overflow:auto;white-space:pre-wrap;background:#080c12;border:1px solid var(--line);border-radius:8px;padding:10px;color:#94a3b8;font:11px/1.5 Inter,system-ui,sans-serif">Intelligence workspace ready. OpenRouter free models only. No paid fallback.</div>
+ </article>
+</div>
+
 <div class="section"><h2>Core activity log</h2><button class="button" id="logs">Refresh logs</button></div>
 <pre class="log" id="logPanel">Logs will appear here when the Core container is available.</pre>
-<div class="section"><h2>Spectra Intelligence</h2><span class="sub">AI-driven financial analysis (OpenRouter free models)</span></div>
-<article class="card">
- <div style="display:flex;gap:8px;margin-bottom:12px">
-  <input id="chatInput" type="text" placeholder="Ask Spectra about your portfolio, markets, or system status…" style="flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text);font:13px/1.4 Inter,system-ui,sans-serif">
-  <button class="button primary" id="chatSend">Send</button>
- </div>
- <div id="chatOutput" style="height:180px;overflow:auto;white-space:pre-wrap;background:#0c1118;border:1px solid var(--line);border-radius:10px;padding:12px;color:#b5c4d4;font:12px/1.5 Inter,system-ui,sans-serif">Intelligence workspace ready. OpenRouter free models only. No paid fallback.</div>
-</article>
-<div class="footer">Spectra Finance Alpha 2.0 · local-only interface · paper trading only · never connect live exchange credentials</div>
+
+<div class="footer">Spectra Finance Alpha 2.0 · local-only interface · paper trading only · never connect live exchange credentials · Where Intelligence Commands Capital</div>
 </main>
 <div id="toast" class="toast"></div>
 <script>
@@ -86,10 +244,10 @@ const text=value=>value===undefined||value===null?'—':String(value);
 const esc=value=>text(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 function notify(message){const t=$('toast');t.textContent=message;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),4200)}
 function poolValue(p,key){return (p&&p[key]!==undefined)?p[key]:null}
-function unavailable(){return 'Unavailable'}
 function renderStatus(data){
  const api=data.api||{},core=data.core||{},portfolio=core.portfolio||{},pools=portfolio.pools||{},initial=pools.INITIAL||{},recovery=pools.RECOVERY||{};
  const healthy=!!(api.online&&api.paper_flags_valid&&data.core_online&&data.paper_only);
+ const offline=!data.core_online;
  $('healthDot').className='dot '+(healthy?'good':'bad');
  $('healthText').textContent=healthy?'Paper engine online':'Paper engine needs attention';
  $('apiStatus').textContent=api.online&&api.paper_flags_valid?'Online · paper':'Unavailable';
@@ -97,28 +255,28 @@ function renderStatus(data){
  $('coreStatus').textContent=data.core_online?'Online':'Unavailable';
  $('coreStatus').className='pill '+(data.core_online?'good':'bad');
  $('healthDetail').textContent=data.core_online?'All local safety checks passed.':(data.core_error?'Core is stopped or unavailable. Ledger values shown as Unavailable.':'Core container is not running.');
- const offline=!data.core_online;
- const na=offline?'Unavailable':'—';
- $('initialAvailable').textContent=offline?na:money(poolValue(initial,'available'));
- $('initialHint').textContent=offline?'Core offline':('Available of '+money(poolValue(initial,'budget')));
- $('recoveryAvailable').textContent=offline?na:money(poolValue(recovery,'available'));
- $('recoveryHint').textContent=offline?'Core offline':('Available of '+money(poolValue(recovery,'budget')));
- $('realized').textContent=offline?na:money(portfolio.realized_pnl_quote);
- $('positions').textContent=offline?na:text(portfolio.open_positions);
- $('shards').textContent=offline?na:text(portfolio.active_vcap_shards);
- $('manualReview').textContent=offline?na:text(portfolio.manual_review_positions);
- $('lots').textContent=offline?na:text(portfolio.open_lots);
+ $('initialAvailable').textContent=offline?'Unavailable':money(poolValue(initial,'available'));
+ $('initialHint').textContent=offline?'Core offline':'Available of '+money(poolValue(initial,'budget'));
+ $('recoveryAvailable').textContent=offline?'Unavailable':money(poolValue(recovery,'available'));
+ $('recoveryHint').textContent=offline?'Core offline':'Available of '+money(poolValue(recovery,'budget'));
+ $('realized').textContent=offline?'Unavailable':money(portfolio.realized_pnl_quote);
+ $('positions').textContent=offline?'Unavailable':text(portfolio.open_positions);
+ $('shards').textContent=offline?'Unavailable':text(portfolio.active_vcap_shards);
+ $('manualReview').textContent=offline?'Unavailable':text(portfolio.manual_review_positions);
+ $('lots').textContent=offline?'Unavailable':text(portfolio.open_lots);
  $('initialBudget').textContent=offline?'$6,250 configured':money(poolValue(initial,'budget'));
- $('initialReserved').textContent=offline?na:money(poolValue(initial,'reserved'));
- $('initialSpent').textContent=offline?na:money(poolValue(initial,'spent'));
- $('initialFree').textContent=offline?na:money(poolValue(initial,'available'));
+ $('initialReserved').textContent=offline?'Unavailable':money(poolValue(initial,'reserved'));
+ $('initialSpent').textContent=offline?'Unavailable':money(poolValue(initial,'spent'));
+ $('initialFree').textContent=offline?'Unavailable':money(poolValue(initial,'available'));
  $('recoveryBudget').textContent=offline?'$18,750 configured':money(poolValue(recovery,'budget'));
- $('recoveryReserved').textContent=offline?na:money(poolValue(recovery,'reserved'));
- $('recoverySpent').textContent=offline?na:money(poolValue(recovery,'spent'));
- $('recoveryFree').textContent=offline?na:money(poolValue(recovery,'available'));
+ $('recoveryReserved').textContent=offline?'Unavailable':money(poolValue(recovery,'reserved'));
+ $('recoverySpent').textContent=offline?'Unavailable':money(poolValue(recovery,'spent'));
+ $('recoveryFree').textContent=offline?'Unavailable':money(poolValue(recovery,'available'));
  const positions=Array.isArray(core.positions)?core.positions:[];
  $('positionCount').textContent=positions.length+' ledger records';
  $('positionRows').innerHTML=offline?'<tr><td colspan="6">Core is stopped. Position data unavailable.</td></tr>':(positions.length?positions.slice(0,30).map(p=>'<tr><td>'+esc(p.asset_id)+'</td><td>'+esc(p.position_id)+'</td><td>'+esc(p.status)+'</td><td>'+esc(p.reference_price)+'</td><td>'+money(p.gross_committed)+'</td><td>'+(p.manual_review_required?'<span class="pill bad">Required</span>':'<span class="pill">No</span>')+'</td></tr>').join(''):'<tr><td colspan="6">No positions have been opened yet.</td></tr>');
+ $('vizCore').textContent=data.core_online?'Online':'Offline';
+ $('vizPositions').textContent=offline?'—':text(portfolio.open_positions);
 }
 async function refresh(){
  $('refresh').disabled=true;
