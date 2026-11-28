@@ -70,6 +70,15 @@ body{min-height:100vh;background:radial-gradient(ellipse 800px 400px at 80% -10%
 .metric.small{font-size:18px}
 .hint{font-size:11px;color:var(--dim);margin-top:4px}
 .hint.warn{color:#fcd34d}
+.pnl-up{color:var(--good)!important;font-weight:700}
+.pnl-down{color:var(--bad)!important;font-weight:700}
+.pnl-flat{color:var(--muted)!important}
+.state-pill{display:inline-block;padding:2px 7px;border-radius:999px;font-size:9px;font-weight:700;letter-spacing:.04em;border:1px solid var(--line);color:var(--muted)}
+.state-pill.open_filled{color:var(--good);border-color:#1e4a3a;background:#0f2a22}
+.state-pill.partially_filled,.state-pill.uncertain,.state-pill.pending_exit{color:#fcd34d;border-color:#4a3a1e;background:#2a2215}
+.state-pill.reconciliation_exception,.state-pill.stale_price{color:var(--bad);border-color:#4a1e1e;background:#2a1515}
+.state-pill.reserved{color:var(--muted)}
+tbody tr[data-asset]{cursor:pointer}
 .section{display:flex;align-items:center;justify-content:space-between;margin:24px 0 10px;gap:12px}
 .section h2{font-size:14px;margin:0;letter-spacing:-.01em;font-weight:700;color:var(--silver)}
 .section .sub{color:var(--muted);font-size:11px}
@@ -269,10 +278,39 @@ tr:hover td{background:#1a2535}
 
   <!-- PORTFOLIO VIEW -->
   <div class="view" id="view-portfolio" data-bind="view-portfolio">
-   <div class="section"><h2>Portfolio positions</h2><span class="sub" id="portfolioCount" data-bind="portfolioCount">Awaiting ledger</span></div>
-   <article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Position ID</th><th>Status</th><th>Reference</th><th>Committed</th><th>Review</th></tr></thead><tbody id="portfolioRows" data-bind="portfolioRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
-   <div class="section"><h2>Position lots</h2><span class="sub">Independently tracked lots</span></div>
-   <article class="card table-wrap"><table><thead><tr><th>Lot ID</th><th>Asset</th><th>Status</th><th>Filled qty</th><th>Remaining qty</th><th>Cost basis</th></tr></thead><tbody id="lotRows" data-bind="lotRows"><tr><td colspan="6">Loading lots…</td></tr></tbody></table></article>
+   <div class="section"><h2>Portfolio performance</h2><span class="sub" id="portfolioCount" data-bind="portfolioCount">Awaiting ledger</span></div>
+   <div class="grid">
+    <article class="card"><div class="metric-label">Invested cost basis</div><div class="metric" id="pfInvested" data-bind="pfInvested">—</div><div class="hint">Confirmed fills + entry fees</div></article>
+    <article class="card"><div class="metric-label">Market value</div><div class="metric" id="pfValue" data-bind="pfValue">—</div><div class="hint">Fresh public Kraken price</div></article>
+    <article class="card"><div class="metric-label">Unrealized P&amp;L (net)</div><div class="metric" id="pfNet" data-bind="pfNet">—</div><div class="hint" id="pfNetHint" data-bind="pfNetHint">After entry fees</div></article>
+    <article class="card"><div class="metric-label">Unrealized P&amp;L (%)</div><div class="metric" id="pfPct" data-bind="pfPct">—</div><div class="hint">Against cost basis</div></article>
+    <article class="card"><div class="metric-label">Realized P&amp;L</div><div class="metric" id="pfRealized" data-bind="pfRealized">—</div><div class="hint">Confirmed exits only</div></article>
+    <article class="card"><div class="metric-label">Total fees</div><div class="metric" id="pfFees" data-bind="pfFees">—</div><div class="hint">Entry + exit fees</div></article>
+    <article class="card"><div class="metric-label">Profitable / losing</div><div class="metric" id="pfWinLoss" data-bind="pfWinLoss">—</div><div class="hint">Priced positions only</div></article>
+    <article class="card"><div class="metric-label">Break-even / unpriced</div><div class="metric" id="pfFlatUnpriced" data-bind="pfFlatUnpriced">—</div><div class="hint">Unpriced shown as unavailable</div></article>
+   </div>
+   <article class="card"><div class="pool"><span class="pool-label">Overall performance</span><b id="pfIndicator" data-bind="pfIndicator" class="pill">Awaiting data</b></div><div class="hint" id="pfErrors" data-bind="pfErrors">Ledger and market data are read-only.</div></article>
+   <div class="section"><h2>Positions</h2>
+    <span class="sub">
+     <select id="pfSort" data-bind="pfSort" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px Inter,sans-serif">
+      <option value="asset">Sort: asset</option><option value="gain">Sort: largest gain</option>
+      <option value="loss">Sort: largest loss</option><option value="value">Sort: position value</option>
+     </select>
+     <select id="pfFilter" data-bind="pfFilter" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px Inter,sans-serif">
+      <option value="all">Filter: all</option><option value="profitable">Profitable</option>
+      <option value="losing">Losing</option><option value="pending">Pending / unpriced</option>
+     </select>
+     <button class="button" id="pfRefresh" data-bind="pfRefresh">Refresh pricing</button>
+    </span>
+   </div>
+   <article class="card table-wrap"><table>
+    <thead><tr><th>Asset</th><th>State</th><th>Qty</th><th>Avg entry</th><th>Market</th><th>Cost basis</th><th>Value</th><th>Net P&amp;L</th><th>%</th><th>Fees</th><th>Updated</th><th></th></tr></thead>
+    <tbody id="portfolioRows" data-bind="portfolioRows"><tr><td colspan="12">Loading positions…</td></tr></tbody>
+   </table></article>
+   <div class="section"><h2>Position detail</h2><span class="sub">Confirmed fills, fees and calculation</span></div>
+   <article class="card" id="positionDetail" data-bind="positionDetail">Select a position row to inspect its execution history.</article>
+   <div class="section"><h2>Lot ledger</h2><span class="sub">Independent lots; reserved capital is not a holding</span></div>
+   <article class="card table-wrap"><table><thead><tr><th>Lot ID</th><th>Asset</th><th>State</th><th>Filled qty</th><th>Remaining qty</th><th>Cost basis</th></tr></thead><tbody id="lotRows" data-bind="lotRows"><tr><td colspan="6">Loading lots…</td></tr></tbody></table></article>
   </div>
 
   <!-- MARKETS VIEW -->
@@ -545,6 +583,7 @@ document.querySelectorAll('.nav-item').forEach(n=>n.addEventListener('click',()=
  const target=n.dataset.view;
  if(location.hash.slice(1)!==target)history.pushState(null,'','#'+target);
  showView(target);
+ if(target==='portfolio')refreshPortfolio();
 }));
 window.addEventListener('popstate',()=>showView(location.hash.slice(1)));
 showView(location.hash.slice(1));
@@ -575,11 +614,7 @@ function renderStatus(data){
  const positions=Array.isArray(core.positions)?core.positions:[];
  const positionSummary=positions.length+' ledger records';
  setText('positionCount', positionSummary);
- setText('portfolioCount', positionSummary);
  setHTML('positionRows', offline?'<tr><td colspan="6">Core is stopped. Position data unavailable.</td></tr>':(positions.length?positions.slice(0,30).map(p=>'<tr><td>'+esc(p.asset_id)+'</td><td>'+esc(p.position_id)+'</td><td>'+esc(p.status)+'</td><td>'+esc(p.reference_price)+'</td><td>'+money(p.gross_committed)+'</td><td>'+(p.manual_review_required?'<span class="pill bad">Required</span>':'<span class="pill">No</span>')+'</td></tr>').join(''):'<tr><td colspan="6">No positions have been opened yet.</td></tr>'));
- setHTML('portfolioRows', $('positionRows').innerHTML);
- const lotCount=portfolio.open_lots;
- setHTML('lotRows', offline?'<tr><td colspan="6">Core is stopped. Lot data unavailable.</td></tr>':'<tr><td colspan="6">'+(lotCount===undefined?'Lot data unavailable from Core status.':text(lotCount)+' open lots are tracked in the read-only Core ledger. Individual lot records are not exposed by the status endpoint.')+'</td></tr>');
  const cycle=data.cycle||{};
  setText('discoveredMarkets', offline?'Unavailable':text(cycle.discovered_markets));
  setText('eligibleMarkets', offline?'Unavailable':text(cycle.eligible_markets));
@@ -683,6 +718,76 @@ $('runReadiness').addEventListener('click',async()=>{
   if(d.core_status==='stopped'){$('readinessResult').innerHTML+='<br><span class="pill warn">Core stopped — start explicitly when ready</span>';}}
  catch(e){$('readinessResult').textContent='Readiness check failed: '+e.message}
 });
+let portfolioRows=[],portfolioEvents=[];
+const PNL_CLASS=v=>(v===null||v===undefined)?'pnl-flat':(v>0?'pnl-up':(v<0?'pnl-down':'pnl-flat'));
+const STATE_LABEL={open_filled:'OPEN · filled',partially_filled:'PARTIALLY FILLED',reserved:'RESERVED · no fill',
+ pending_exit:'PENDING EXIT',uncertain:'UNCERTAIN EXECUTION',stale_price:'STALE PRICE',
+ reconciliation_exception:'RECONCILIATION EXCEPTION',closed:'CLOSED'};
+function visiblePortfolioRows(){
+ let rows=[...portfolioRows],filter=$('pfFilter').value,sort=$('pfSort').value;
+ if(filter==='profitable')rows=rows.filter(r=>r.numeric.net!==null&&r.numeric.net>0);
+ if(filter==='losing')rows=rows.filter(r=>r.numeric.net!==null&&r.numeric.net<0);
+ if(filter==='pending')rows=rows.filter(r=>r.numeric.net===null||['reserved','pending_exit','uncertain','stale_price','reconciliation_exception'].includes(r.state));
+ if(sort==='gain')rows.sort((a,b)=>(b.numeric.net===null?-Infinity:b.numeric.net)-(a.numeric.net===null?-Infinity:a.numeric.net));
+ if(sort==='loss')rows.sort((a,b)=>(a.numeric.net===null?Infinity:a.numeric.net)-(b.numeric.net===null?Infinity:b.numeric.net));
+ if(sort==='value')rows.sort((a,b)=>(b.numeric.value||0)-(a.numeric.value||0));
+ if(sort==='asset')rows.sort((a,b)=>String(a.asset).localeCompare(String(b.asset)));
+ return rows;
+}
+function renderPortfolioTable(){
+ const rows=visiblePortfolioRows();
+ if(!rows.length){setHTML('portfolioRows','<tr><td colspan="12">No positions match this filter.</td></tr>');return}
+ setHTML('portfolioRows',rows.map(r=>{
+  const cls=PNL_CLASS(r.numeric.net),st=STATE_LABEL[r.state]||r.state;
+  const updated=r.price_timestamp?new Date(r.price_timestamp*1000).toLocaleTimeString():'—';
+  return '<tr data-lot="'+esc(r.lot_id)+'"><td>'+esc(r.asset)+'</td>'+
+   '<td><span class="state-pill '+esc(r.state)+'">'+esc(st)+'</span></td>'+
+   '<td>'+esc(r.quantity)+'</td><td>'+esc(r.average_entry)+'</td><td>'+esc(r.market_price)+'</td>'+
+   '<td>'+esc(r.cost_basis)+'</td><td>'+esc(r.market_value)+'</td>'+
+   '<td class="'+cls+'">'+esc(r.unrealized_net)+'</td><td class="'+cls+'">'+esc(r.pnl_percent)+'</td>'+
+   '<td>'+esc(r.buy_fee)+(r.sell_fee!=='0'?' / '+esc(r.sell_fee):'')+'</td><td>'+esc(updated)+'</td><td>›</td></tr>';
+ }).join(''));
+ setHTML('lotRows',rows.map(r=>'<tr><td>'+esc(r.lot_id)+'</td><td>'+esc(r.asset)+'</td><td>'+esc(STATE_LABEL[r.state]||r.state)+'</td><td>'+esc(r.quantity)+'</td><td>—</td><td>'+esc(r.cost_basis)+'</td></tr>').join(''));
+}
+function showPositionDetail(lotId){
+ const r=portfolioRows.find(x=>x.lot_id===lotId);if(!r)return;
+ const evs=portfolioEvents.filter(e=>e.entity_id===lotId||e.entity_id===r.position_id||e.entity_id===r.lot_id).slice(0,12);
+ const calc=r.numeric.net===null?'Unavailable — no fresh price for this exact pair.':
+  'Market value ('+r.quantity+' × '+r.market_price+') − confirmed cost basis '+r.cost_basis+' = '+r.unrealized_net+' ('+r.pnl_percent+').';
+ setHTML('positionDetail','<div class="grid"><div><div class="pool"><span class="pool-label">Asset</span><b>'+esc(r.asset)+'</b></div>'+
+  '<div class="pool"><span class="pool-label">State</span><b>'+esc(STATE_LABEL[r.state]||r.state)+'</b></div>'+
+  '<div class="pool"><span class="pool-label">Position ID</span><b>'+esc(r.position_id)+'</b></div>'+
+  '<div class="pool"><span class="pool-label">Strategy origin</span><b>'+esc(r.strategy_origin)+'</b></div></div>'+
+  '<div><div class="pool"><span class="pool-label">Confirmed quantity</span><b>'+esc(r.quantity)+'</b></div>'+
+  '<div class="pool"><span class="pool-label">Average entry (executed)</span><b>'+esc(r.average_entry)+'</b></div>'+
+  '<div class="pool"><span class="pool-label">Cost basis incl. entry fee</span><b>'+esc(r.cost_basis)+'</b></div>'+
+  '<div class="pool"><span class="pool-label">Entry / exit fees</span><b>'+esc(r.buy_fee)+' / '+esc(r.sell_fee)+'</b></div></div></div>'+
+  '<div class="hint" style="margin-top:12px">'+esc(calc)+'</div>'+
+  '<div class="hint" style="margin-top:8px">Recent ledger events: '+(evs.length?evs.map(e=>esc(e.event_type)+' @'+new Date(e.occurred_at*1000).toLocaleTimeString()).join(' · '):'none in recent window')+'</div>');
+}
+async function refreshPortfolio(){
+ try{
+  const r=await fetch('/api/portfolio',{cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Portfolio request failed');
+  portfolioRows=d.rows||[];portfolioEvents=d.events||[];const s=d.summary||{};
+  setText('pfInvested',s.invested_cost_basis||'—');setText('pfValue',s.market_value||'—');
+  setText('pfNet',s.unrealized_net||'—');setClass('pfNet',PNL_CLASS(s.numeric?s.numeric.net:null));
+  setText('pfPct',s.unrealized_percent||'—');setClass('pfPct',PNL_CLASS(s.numeric?s.numeric.net:null));
+  setText('pfRealized',s.realized||'—');setText('pfFees',s.total_fees||'—');
+  setText('pfWinLoss',(s.profitable_count||0)+' / '+(s.losing_count||0));
+  setText('pfFlatUnpriced',(s.breakeven_count||0)+' / '+(s.unpriced_count||0));
+  setText('pfIndicator',s.indicator==='profit'?'PORTFOLIO PROFITABLE':s.indicator==='loss'?'PORTFOLIO AT A LOSS':'NEUTRAL / UNAVAILABLE');
+  setClass('pfIndicator','pill '+(s.indicator==='profit'?'good':s.indicator==='loss'?'bad':''));
+  setText('portfolioCount',(s.holding_count||0)+' confirmed holdings · '+(s.pending_count||0)+' pending · '+(s.exception_count||0)+' exceptions');
+  setText('pfErrors',(d.errors||[]).length?(d.errors||[]).join(' · '):'Ledger and market prices are read-only. Freshness threshold: '+(d.market_feed&&d.market_feed.freshness_seconds||120)+'s');
+  renderPortfolioTable();
+ }catch(e){setText('pfIndicator','Unavailable');setClass('pfIndicator','pill bad');setText('pfErrors',e.message);
+  setHTML('portfolioRows','<tr><td colspan="12">Portfolio data unavailable: '+esc(e.message)+'</td></tr>')}
+}
+$('portfolioRows').addEventListener('click',e=>{const tr=e.target.closest('tr[data-lot]');if(tr)showPositionDetail(tr.dataset.lot)});
+$('pfRefresh').addEventListener('click',refreshPortfolio);
+$('pfSort').addEventListener('change',renderPortfolioTable);
+$('pfFilter').addEventListener('change',renderPortfolioTable);
+
 function intelMessage(message,ok){const e=$('intelConfigMessage');e.textContent=message;e.className='hint'+(ok?'':' warn')}
 async function loadIntelligenceConfig(){
  try{
@@ -737,6 +842,7 @@ $('providerSelect').addEventListener('change',()=>intelMessage('OpenRouter is th
 loadIntelligenceConfig();
 
 loadConversations().catch(e=>notify('Conversation history unavailable: '+e.message));
+refreshPortfolio();
 refresh();
 </script>
 </body>

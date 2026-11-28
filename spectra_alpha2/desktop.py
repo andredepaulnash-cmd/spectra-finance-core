@@ -21,7 +21,7 @@ import subprocess
 import urllib.error
 import urllib.request
 
-from spectra_alpha2 import intelligence
+from spectra_alpha2 import intelligence, portfolio
 
 
 INSTALL_DIR = Path(os.environ.get("SPECTRA_ALPHA2_HOME", Path.home() / "SpectraFinance-Alpha2"))
@@ -243,6 +243,137 @@ def _policy_from_env() -> dict:
         "max_spread_fraction": env.get("SPECTRA_MAX_SPREAD_FRACTION", "0.01"),
         "max_slippage_fraction": env.get("SPECTRA_MAX_SLIPPAGE_FRACTION", "0.005"),
         "max_positions": env.get("SPECTRA_MAX_POSITIONS", "50"),
+    }
+
+
+PORTFOLIO_CACHE: dict = {"at": 0.0, "value": None}
+LEDGER_CACHE: dict = {"at": 0.0, "value": None}
+MARKET_CACHE: dict = {"at": 0.0, "value": None}
+
+
+def _core_db_path() -> Path:
+    result = subprocess.run(
+        _container_command("volume", "inspect", "spectra-alpha2_spectra-alpha2-core-data",
+                           "--format", "{{.Mountpoint}}"),
+        capture_output=True, text=True, timeout=8, check=False,
+    )
+    mountpoint = (result.stdout or "").strip()
+    if result.returncode or not mountpoint:
+        raise RuntimeError("Core ledger volume is unavailable")
+    return Path(mountpoint) / "spectra_alpha2.sqlite3"
+
+
+def _ledger_snapshot() -> dict:
+    """Read-only ledger view. Never mutates or repairs state."""
+    now = time.time()
+    if now - LEDGER_CACHE["at"] < 3 and LEDGER_CACHE["value"] is not None:
+        return LEDGER_CACHE["value"]
+    path = _core_db_path()
+    connection = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=5)
+    connection.row_factory = sqlite3.Row
+    try:
+        lots = [dict(row) for row in connection.execute("SELECT * FROM position_lots")]
+        positions = {row["position_id"]: dict(row) for row in connection.execute("SELECT * FROM positions")}
+        reservations = {row["reservation_id"]: dict(row)
+                        for row in connection.execute("SELECT * FROM reservations")}
+        exceptions = [dict(row) for row in connection.execute(
+            "SELECT event_type,entity_id,payload,occurred_at FROM events "
+            "WHERE event_type IN ('RESERVATION_RELEASED','FILL_SETTLED','ORDER_ID_BOUND','AUTHORIZATION_CONSUMED') "
+            "ORDER BY occurred_at DESC LIMIT 500")]
+    finally:
+        connection.close()
+    value = {"lots": lots, "positions": positions, "reservations": reservations, "events": exceptions}
+    LEDGER_CACHE["value"] = value
+    LEDGER_CACHE["at"] = now
+    return value
+
+
+def _api_base_url() -> str:
+    return API_HEALTH_URL.split("/spectra/health")[0]
+
+
+def _api_credentials() -> tuple[str, str]:
+    env = _read_env(API_ENV)
+    return env.get("USERNAME", ""), env.get("PASSWORD", "")
+
+
+def _api_get(path: str, *, timeout: int = 10) -> dict:
+    username, password = _api_credentials()
+    request = urllib.request.Request(_api_base_url() + path)
+    token = base64.b64encode(f"{username}:{password}".encode()).decode("ascii")
+    request.add_header("Authorization", "Basic " + token)
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _api_post_json(path: str, payload: dict, *, timeout: int = 10) -> dict:
+    username, password = _api_credentials()
+    request = urllib.request.Request(
+        _api_base_url() + path, data=json.dumps(payload).encode("utf-8"),
+        headers={"Authorization": "Basic " + base64.b64encode(f"{username}:{password}".encode()).decode("ascii"),
+                 "Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _market_tickers() -> dict[str, dict]:
+    now = time.time()
+    if now - MARKET_CACHE["at"] < 15 and MARKET_CACHE["value"] is not None:
+        return MARKET_CACHE["value"]
+    payload = _api_get("/market-data/tickers", timeout=10)
+    tickers = (payload.get("tickers") or {}).get("kraken_paper_trade") or {}
+    MARKET_CACHE["value"] = tickers
+    MARKET_CACHE["at"] = now
+    return tickers
+
+
+def _connector_orders() -> list[dict]:
+    try:
+        payload = _api_post_json("/trading/orders/search", {
+            "account_names": ["master_account"], "connector_names": ["kraken_paper_trade"],
+            "limit": 500,
+        }, timeout=10)
+        return list(payload.get("data") or [])
+    except (OSError, ValueError, urllib.error.URLError):
+        return []
+
+
+def portfolio_payload() -> dict:
+    """Read-only portfolio valuation with explicit data-quality states."""
+    errors = []
+    try:
+        ledger = _ledger_snapshot()
+    except (OSError, sqlite3.Error, RuntimeError, subprocess.SubprocessError) as exc:
+        errors.append("Core ledger unavailable: " + str(exc)[:200])
+        ledger = {"lots": [], "positions": {}, "reservations": {}, "events": []}
+    try:
+        tickers = _market_tickers()
+    except (OSError, ValueError, urllib.error.URLError) as exc:
+        errors.append("Market prices unavailable: " + str(exc)[:200])
+        tickers = {}
+    orders = {str(order.get("order_id")): order for order in _connector_orders()}
+    for reservation in ledger["reservations"].values():
+        order = orders.get(str(reservation.get("order_id") or ""))
+        if not order:
+            continue
+        status = str(order.get("status") or "")
+        if reservation.get("status") == "RELEASED" and status in {"FILLED", "PARTIALLY_FILLED"}:
+            reservation["reconciliation_exception"] = True
+        if reservation.get("status") == "SUBMITTED" and status in {"PARTIALLY_FILLED", "OPEN"}:
+            reservation["uncertain"] = True
+    rows = portfolio.build_rows(
+        ledger["lots"], ledger["positions"], ledger["reservations"], tickers)
+    summary = portfolio.summarize(rows)
+    return {
+        "rows": [{k: v for k, v in row.items() if not k.startswith("_")} for row in rows],
+        "positions": {k: v for k, v in ledger["positions"].items()},
+        "summary": {k: v for k, v in summary.items() if not k.startswith("_")},
+        "events": ledger["events"],
+        "market_feed": {"connector": "kraken_paper_trade", "ticker_count": len(tickers),
+                        "freshness_seconds": portfolio.STALE_SECONDS},
+        "errors": errors,
+        "account_equity": None,
+        "account_equity_note": "Account equity is not asserted; only ledger-confirmed positions are valued.",
     }
 
 
@@ -775,6 +906,11 @@ class DesktopHandler(BaseHTTPRequestHandler):
             self._json(405, {"error": "Use POST /api/chat"})
         elif self.path == "/api/readiness":
             self._json(200, readiness_payload())
+        elif self.path == "/api/portfolio":
+            try:
+                self._json(200, portfolio_payload())
+            except Exception as exc:
+                self._json(503, {"error": str(exc)[:500], "rows": [], "summary": {}})
         elif self.path == "/api/intelligence/config":
             self._json(200, intelligence_config_payload())
         elif self.path == "/api/intelligence/trace":
