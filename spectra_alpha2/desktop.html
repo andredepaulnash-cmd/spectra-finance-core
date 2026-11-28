@@ -27,7 +27,7 @@
 .nav-item.active{color:var(--cyan);background:#1a2535;border-left-color:var(--cyan)}
 .nav-item .nav-icon{width:18px;text-align:center;font-size:14px}
 .main-content{flex:1;min-width:0;padding:24px 28px 48px;max-width:1120px}
-.view{display:none}.view.active{display:block}
+.view{display:none}.view.active{display:block;animation:fadeIn .3s ease-out}
 @media(max-width:900px){.sidebar{width:60px;min-width:60px}.sidebar-brand .name,.sidebar-brand .motto,.nav-item span:not(.nav-icon){display:none}.nav-item{justify-content:center;padding:10px 0}.main-content{padding:16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.split{grid-template-columns:1fr}}
 body{min-height:100vh;background:radial-gradient(ellipse 800px 400px at 80% -10%,#1a1033 0%,transparent 60%),radial-gradient(ellipse 600px 300px at 10% 110%,#0d1a2a 0%,transparent 60%),var(--bg);color:var(--text);font:14px/1.5 "Inter",ui-sans-serif,system-ui,-apple-system,sans-serif;overflow-x:hidden}
 .layout{display:flex;min-height:100vh}
@@ -97,9 +97,25 @@ tr:hover td{background:#1a2535}
 .viz-content{display:flex;align-items:center;justify-content:center;min-height:160px}
 .orbital-viz{position:relative;width:180px;height:180px}
 .orbital-viz .ring{position:absolute;border-radius:50%;border:1.5px solid;border-color:var(--violet);opacity:.3;animation:orbit 8s linear infinite}
+.orbital-viz .ring:nth-child(1){width:180px;height:180px;top:0;left:0}
 .orbital-viz .ring:nth-child(2){width:120px;height:120px;top:30px;left:30px;border-color:var(--cyan);animation-duration:6s;animation-direction:reverse}
 .orbital-viz .ring:nth-child(3){width:60px;height:60px;top:60px;left:60px;border-color:var(--violet);animation-duration:4s}
 .orbital-viz .core{position:absolute;top:70px;left:70px;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle,#8b5cf6,#22d3ee);display:grid;place-items:center;color:#fff;font-weight:900;font-size:18px;box-shadow:0 0 30px #8b5cf640}
+.orbital-viz .node{position:absolute;width:6px;height:6px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px var(--cyan);animation:pulse 2s ease-in-out infinite}
+.orbital-viz .node:nth-child(5){animation-delay:0s}
+.orbital-viz .node:nth-child(6){animation-delay:.5s}
+.orbital-viz .node:nth-child(7){animation-delay:1s}
+.orbital-viz .node:nth-child(8){animation-delay:1.5s}
+/* Intelligence states */
+.orbital-viz[data-state="thinking"] .ring{animation-duration:2s;opacity:.6}
+.orbital-viz[data-state="thinking"] .node{animation:pulse .5s ease-in-out infinite;background:var(--violet);box-shadow:0 0 12px var(--violet)}
+.orbital-viz[data-state="listening"] .ring{animation-duration:4s;opacity:.5}
+.orbital-viz[data-state="listening"] .core{box-shadow:0 0 40px #22d3ee60}
+.orbital-viz[data-state="responding"] .ring{animation-duration:3s}
+.orbital-viz[data-state="responding"] .core{box-shadow:0 0 50px #8b5cf680;animation:pulse 1s ease-in-out infinite}
+.orbital-viz[data-state="unavailable"] .ring{animation:none;opacity:.15}
+.orbital-viz[data-state="unavailable"] .core{background:#334155;box-shadow:none}
+.orbital-viz[data-state="unavailable"] .node{display:none}
 .viz-status{position:absolute;bottom:12px;left:12px;right:12px;display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
 .viz-status .val{color:var(--cyan);font-weight:600}
 .viz-offline{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:160px;color:var(--muted);text-align:center}
@@ -113,7 +129,7 @@ tr:hover td{background:#1a2535}
 .footer{color:var(--muted);font-size:11px;text-align:center;margin-top:28px;padding-top:16px;border-top:1px solid var(--line)}
 .toast{position:fixed;right:20px;bottom:20px;max-width:380px;background:#1e293b;border:1px solid #334155;padding:12px 16px;border-radius:12px;box-shadow:0 12px 40px #0008;display:none;z-index:100}
 .toast.show{display:block;animation:fadeIn .2s ease-out}
-.view{display:none}.view.active{display:block}
+.view{display:none}.view.active{display:block;animation:fadeIn .3s ease-out}
 @media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.split{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}.orbital-viz{width:140px;height:140px}}
 @media(max-width:500px){main{padding:16px 12px}.grid{gap:8px}.card{padding:12px}.metric{font-size:20px}.title{font-size:18px}.section{align-items:flex-start;flex-direction:column}}
 </style>
@@ -329,11 +345,15 @@ tr:hover td{background:#1a2535}
     <div class="viz-card">
      <div class="viz-title">Spectra Intelligence Core</div>
      <div class="viz-content">
-      <div class="orbital-viz">
-       <div class="ring" style="width:180px;height:180px;top:0;left:0"></div>
-       <div class="ring" style="width:120px;height:120px;top:30px;left:30px"></div>
-       <div class="ring" style="width:60px;height:60px;top:60px;left:60px"></div>
+      <div class="orbital-viz" id="intelOrbital" data-state="idle">
+       <div class="ring"></div>
+       <div class="ring"></div>
+       <div class="ring"></div>
        <div class="core">S</div>
+       <div class="node" style="top:8px;left:86px"></div>
+       <div class="node" style="top:86px;left:8px"></div>
+       <div class="node" style="top:164px;left:86px"></div>
+       <div class="node" style="top:86px;left:164px"></div>
       </div>
      </div>
      <div class="viz-status">
@@ -486,8 +506,11 @@ $('newChat').addEventListener('click',async()=>{
 $('chatSend').addEventListener('click',async()=>{
  const input=$('chatInput');const msg=input.value.trim();if(!msg)return;
  const out=$('chatOutput');out.textContent+='\\nYou: '+msg+'\\n';input.value='';
- try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg,conversation_id:currentConv})});const d=await r.json();if(d.conversation_id)currentConv=d.conversation_id;out.textContent+='Spectra: '+(d.reply||d.error||'No response')+'\\n';out.scrollTop=out.scrollHeight;await loadConversations()}
- catch(e){out.textContent+='Spectra: Error — '+e.message+'\\n'}
+ const orb=document.getElementById('intelOrbital');
+ if(orb)orb.dataset.state='thinking';
+ $('intelStatus').textContent='Thinking…';
+ try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg,conversation_id:currentConv})});const d=await r.json();if(d.conversation_id)currentConv=d.conversation_id;if(orb)orb.dataset.state='responding';$('intelStatus').textContent='Responding…';out.textContent+='Spectra: '+(d.reply||d.error||'No response')+'\\n';out.scrollTop=out.scrollHeight;await loadConversations();setTimeout(()=>{if(orb)orb.dataset.state='idle';$('intelStatus').textContent='Ready'},1500)}
+ catch(e){if(orb)orb.dataset.state='unavailable';$('intelStatus').textContent='Error';out.textContent+='Spectra: Error — '+e.message+'\\n'}
 });
 $('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')$('chatSend').click()});
 loadConversations();
