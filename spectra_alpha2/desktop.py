@@ -139,6 +139,56 @@ def run_action(action: str) -> dict:
     return {"ok": result.returncode == 0, "action": action, "returncode": result.returncode, "output": output[-12000:]}
 
 
+def _chat_reply(message: str) -> str:
+    """Return a reply from Spectra Intelligence.
+
+    Uses OpenRouter free models only. If no API key is configured,
+    returns a helpful message about configuration.
+    """
+    api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if not api_key:
+        return (
+            "Intelligence is not configured. Set OPENROUTER_API_KEY in your environment "
+            "to enable Spectra Intelligence. Only free models are used (no paid fallback). "
+            "Core status: " + ("online" if _core_status_online() else "stopped") + "."
+        )
+    model = os.environ.get("SPECTRA_INTELLIGENCE_MODEL", "meta-llama/llama-3.1-8b-instruct:free")
+    try:
+        request = urllib.request.Request(
+            "https://openrouter.ai/api/v1/chat/completions",
+            data=json.dumps({
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": "You are Spectra, the AI intelligence of Spectra Finance Alpha 2.0. You are a financial analysis assistant. You do not execute trades. You analyze, explain, and recommend. Paper trading only. Be concise and professional."},
+                    {"role": "user", "content": message},
+                ],
+                "max_tokens": 500,
+            }).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": "https://spectra-finance.local",
+                "X-Title": "Spectra Finance Alpha 2.0",
+            },
+        )
+        with urllib.request.urlopen(request, timeout=30) as response:
+            body = json.loads(response.read().decode("utf-8"))
+            choices = body.get("choices", [])
+            if choices:
+                return choices[0].get("message", {}).get("content", "No response from model.")
+            return "Model returned no choices."
+    except Exception as exc:
+        return f"Intelligence temporarily unavailable: {str(exc)[:200]}"
+
+
+def _core_status_online() -> bool:
+    try:
+        _core_status()
+        return True
+    except Exception:
+        return False
+
+
 def recent_logs() -> str:
     result = subprocess.run(
         _container_command("logs", "--tail", "120", "spectra-alpha2-core"),
@@ -191,12 +241,17 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 self._json(503, {"error": str(exc)[:500], "paper_only": True, "live_execution": False})
         elif self.path == "/api/logs":
             self._json(200, {"logs": recent_logs()})
+        elif self.path == "/api/chat":
+            self._json(405, {"error": "Use POST /api/chat"})
         else:
             self._json(404, {"error": "Not found"})
 
     def do_POST(self) -> None:
         if not self._host_allowed():
             self._json(403, {"error": "Only the loopback host is accepted"})
+            return
+        if self.path == "/api/chat":
+            self._handle_chat()
             return
         if self.path != "/api/action":
             self._json(404, {"error": "Not found"})
@@ -224,6 +279,34 @@ class DesktopHandler(BaseHTTPRequestHandler):
             self._json(400, {"error": str(exc)})
         except Exception as exc:
             self._json(500, {"error": str(exc)[:1000]})
+
+    def _handle_chat(self) -> None:
+        expected_origin = f"http://127.0.0.1:{self.server.server_port}"
+        if self.headers.get("Origin") != expected_origin:
+            self._json(403, {"error": "Cross-origin requests are not accepted"})
+            return
+        if self.headers.get_content_type() != "application/json":
+            self._json(415, {"error": "application/json is required"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        if length < 1 or length > 4096:
+            self._json(413, {"error": "Invalid request size"})
+            return
+        try:
+            payload = json.loads(self.rfile.read(length))
+            message = payload.get("message") if isinstance(payload, dict) else None
+            if not isinstance(message, str) or not message.strip():
+                self._json(400, {"error": "message is required"})
+                return
+            reply = _chat_reply(message.strip())
+            self._json(200, {"reply": reply})
+        except (ValueError, json.JSONDecodeError) as exc:
+            self._json(400, {"error": str(exc)})
+        except Exception as exc:
+            self._json(500, {"error": str(exc)[:500]})
 
     def log_message(self, fmt: str, *args) -> None:
         print(f"[SPECTRA DESKTOP] {fmt % args}")
