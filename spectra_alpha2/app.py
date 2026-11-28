@@ -26,6 +26,29 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
 LOGGER=logging.getLogger("spectra_alpha2")
+# Ephemeral in-container status file (not a volume or ledger write). It lets the
+# separate `status` process report the last live cycle's stage health.
+CYCLE_STATUS_PATH = "/tmp/spectra_alpha2_cycle_status.json"
+
+
+def _write_cycle_status(report) -> None:
+    try:
+        temp = CYCLE_STATUS_PATH + ".tmp"
+        with open(temp, "w", encoding="utf-8") as handle:
+            json.dump(asdict(report), handle, default=str)
+        os.replace(temp, CYCLE_STATUS_PATH)
+    except OSError:
+        pass
+
+
+def _read_cycle_status() -> dict:
+    try:
+        with open(CYCLE_STATUS_PATH, encoding="utf-8") as handle:
+            payload = json.load(handle)
+        return payload if isinstance(payload, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
 
 
 def build_runtime():
@@ -114,6 +137,7 @@ async def _run_forever() -> int:
                 try:
                     report=await supervisor.run_once()
                     LOGGER.info("portfolio cycle: %s",json.dumps(asdict(report),default=str))
+                    _write_cycle_status(report)
                 except Exception:
                     # An uncertain order leaves its reservation in place. Reconciliation runs
                     # again next cycle; the supervisor cannot admit beyond reserved capital.
@@ -220,6 +244,7 @@ def _status() -> int:
             "reconciliation_and_exits_continue":True,
         },
         "reconcile_timeout_seconds":config.reconcile_timeout_seconds,
+        "last_cycle":_read_cycle_status(),
         "historical_quarantine":HistoricalReconciliationQuarantine.from_environment(dict(os.environ)).audit(),
         "positions":governor.list_positions(),
         "pending_authorizations":governor.list_pending_authorizations(),

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from .condor import CondorAnalyzer
@@ -39,6 +39,9 @@ class CycleReport:
     realized_exit_fills: int = 0
     admissions_paused: bool = False
     admission_pause_reason: str = ""
+    stages: dict = field(default_factory=dict)
+    degraded_reasons: list = field(default_factory=list)
+    market_data_freshness: str = "unavailable"
 
 
 class PortfolioSupervisor:
@@ -104,11 +107,18 @@ class PortfolioSupervisor:
         if inspect_pair is None:
             return manual_review_flags
 
+        self.last_recovery_failures = 0
         for position in positions:
             if position["status"] != "OPEN" or position.get("manual_review_required"):
                 continue
-            candidate = await inspect_pair(position["asset_id"])
+            try:
+                candidate = await inspect_pair(position["asset_id"])
+            except Exception:
+                # One asset's market-data failure must not stop monitoring others.
+                self.last_recovery_failures += 1
+                continue
             if candidate is None:
+                self.last_recovery_failures += 1
                 continue
             drawdown = calculate_drawdown(position["reference_price"], candidate.last_price)
             if drawdown <= VCAP_OUTER_BOUNDARY:
@@ -183,7 +193,8 @@ class PortfolioSupervisor:
                         timeout_seconds=self.order_timeout_seconds,
                     )
                 except ExecutionUncertain:
-                    raise
+                    self.last_exit_uncertain = getattr(self, "last_exit_uncertain", 0) + 1
+                    continue
                 exit_orders += 1
                 blocked_assets.add(asset_id)
                 if result.filled_quantity > 0:
@@ -214,23 +225,82 @@ class PortfolioSupervisor:
         from .shutdown import is_shutdown_requested
         if is_shutdown_requested():
             raise RuntimeError("shutdown requested; portfolio cycle blocked")
-        reconciled = await self.execution.reconcile_pending(
-            self.governor, timeout_seconds=self.reconcile_timeout_seconds)
-        positions_before = self.governor.list_positions()
-        manual_review_flags = await self._process_recovery(positions_before)
-        positions_for_exit = self.governor.list_positions()
-        exit_orders, exit_pending, exit_skipped, realized_fills, blocked_assets = await self._process_exits(positions_for_exit)
+        stages = {
+            "reconciliation": "success", "historical_quarantine": "active",
+            "recovery_monitoring": "success", "governed_exits": "success",
+            "market_data": "fresh", "discovery": "success",
+            "admission": "blocked" if self.pause_new_admissions else "pending",
+        }
+        degraded: list[str] = []
+        reconciled = []
+        try:
+            reconciled = await self.execution.reconcile_pending(
+                self.governor, timeout_seconds=self.reconcile_timeout_seconds)
+        except Exception as exc:
+            stages["reconciliation"] = "unavailable"
+            degraded.append("reconciliation: " + type(exc).__name__)
 
-        # New admissions come only from the scanner's quality-filtered 24-hour gainer universe.
-        candidates = await self.scanner.scan()
-        # Recount after exits. A fully reconciled sale frees its slot immediately;
-        # do not count the just-closed asset as an occupied position. Exclude it
-        # from this cycle's candidate set to avoid an instant same-asset re-entry.
+        positions_before = self.governor.list_positions()
+        try:
+            manual_review_flags = await self._process_recovery(positions_before)
+            if getattr(self, "last_recovery_failures", 0):
+                stages["recovery_monitoring"] = "partial"
+                degraded.append("recovery_monitoring: %d asset(s) unavailable" % self.last_recovery_failures)
+        except Exception as exc:
+            manual_review_flags = 0
+            stages["recovery_monitoring"] = "unavailable"
+            degraded.append("recovery_monitoring: " + type(exc).__name__)
+
+        positions_for_exit = self.governor.list_positions()
+        try:
+            self.last_exit_uncertain = 0
+            exit_orders, exit_pending, exit_skipped, realized_fills, blocked_assets = await self._process_exits(positions_for_exit)
+            if getattr(self, "last_exit_uncertain", 0):
+                stages["governed_exits"] = "partial"
+                degraded.append("governed_exits: %d uncertain execution(s)" % self.last_exit_uncertain)
+        except Exception as exc:
+            exit_orders = exit_pending = exit_skipped = realized_fills = 0
+            blocked_assets = set()
+            stages["governed_exits"] = "unavailable"
+            degraded.append("governed_exits: " + type(exc).__name__)
+
+        diagnostics = getattr(getattr(self.scanner, "client", None), "market_data_diagnostics", {}) or {}
+        ticker_info = diagnostics.get("tickers") or {}
+        fetched_at = ticker_info.get("fetched_at")
+        import time as _time
+        freshness = "unavailable"
+        if fetched_at:
+            age = _time.time() - float(fetched_at)
+            freshness = "fresh" if age <= 60 else "stale"
+            if freshness != "fresh":
+                stages["market_data"] = freshness
+                degraded.append("market_data: " + freshness)
+
+        try:
+            candidates = await self.scanner.scan()
+            scan_info = getattr(self.scanner, "last_scan_diagnostics", {}) or {}
+            scan_result = scan_info.get("result", "unknown")
+            if scan_result not in {"scanned", "unknown"}:
+                stages["discovery"] = "unavailable" if scan_result == "not_configured" else "partial"
+                degraded.append("discovery: " + scan_result)
+            elif not candidates:
+                stages["discovery"] = "no_candidates"
+            else:
+                stages["discovery"] = "success"
+        except Exception as exc:
+            candidates = []
+            stages["discovery"] = "unavailable"
+            degraded.append("discovery: " + type(exc).__name__)
+
         active_after = len(self.governor.list_positions())
-        if self.pause_new_admissions:
-            # Market data was refreshed, existing orders were monitored, fills were
-            # reconciled, and governed exits were processed above. Only NEW exposure
-            # admission is withheld; no reservation, release, or cancellation occurs.
+        critical = ("reconciliation", "recovery_monitoring", "governed_exits", "discovery")
+        # A partially degraded monitoring domain is not a sufficient basis for
+        # NEW exposure. Existing lifecycle work continues; admission does not.
+        admission_safe = all(stages[key] in {"success", "no_candidates"} for key in critical)
+        if self.pause_new_admissions or not admission_safe:
+            if not self.pause_new_admissions:
+                stages["admission"] = "blocked_degraded"
+                degraded.append("admission: blocked by degraded critical stage")
             return CycleReport(
                 discovered_markets=len(candidates),
                 eligible_markets=0,
@@ -246,8 +316,11 @@ class PortfolioSupervisor:
                 manual_review_flags=manual_review_flags,
                 exit_orders=exit_orders,
                 realized_exit_fills=realized_fills,
-                admissions_paused=True,
+                admissions_paused=self.pause_new_admissions,
                 admission_pause_reason=self.admission_pause_reason,
+                stages=stages,
+                degraded_reasons=degraded,
+                market_data_freshness=freshness,
             )
 
         recommendations = self.condor.recommend(candidates, limit=max(1, len(candidates)))
@@ -341,6 +414,9 @@ class PortfolioSupervisor:
             manual_review_flags=manual_review_flags,
             exit_orders=exit_orders,
             realized_exit_fills=realized_fills,
+            stages=stages,
+            degraded_reasons=degraded,
+            market_data_freshness=freshness,
         )
 
     async def run_forever(self, *, interval_seconds: float = 30, stop_event: asyncio.Event | None = None) -> None:

@@ -27,7 +27,11 @@ def candidate(index,price=Decimal("10")):
 
 
 class FakeScanner:
-    def __init__(self,items,snapshots=None): self.items=items; self.snapshots=snapshots or {}
+    def __init__(self,items,snapshots=None):
+        self.items=items
+        # By default every discovered candidate has a valid market snapshot;
+        # explicit snapshots still let individual tests withhold one.
+        self.snapshots=({item.trading_pair:item for item in items} if snapshots is None else snapshots)
     async def scan(self): return self.items
     async def inspect_pair(self,pair): return self.snapshots.get(pair)
 

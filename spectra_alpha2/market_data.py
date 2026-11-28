@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+import time
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -48,7 +49,11 @@ class HummingbotPaperDataClient:
         *,
         api_username: str,
         api_password: str,
-        timeout_seconds: float = 20,
+        # A cold full-universe ticker refresh was measured at 39.588s in the
+        # deployed paper API; 20s caused repeated recovery-stage ReadTimeouts.
+        # Callers now share one refresh, so this bound is reached at most once
+        # per freshness window rather than once per held position.
+        timeout_seconds: float = 45,
         transport: httpx.AsyncBaseTransport | None = None,
         environment: dict[str, str] | None = None,
     ):
@@ -65,6 +70,14 @@ class HummingbotPaperDataClient:
             timeout=timeout_seconds,
             transport=transport,
         )
+        # One snapshot per freshness window, shared by scanner, recovery and exits.
+        self.ticker_cache_ttl_seconds = 30.0
+        self._cache_lock = asyncio.Lock()
+        self._tickers_cache: dict = {"at": 0.0, "value": None}
+        self._rules_cache: dict = {"at": 0.0, "value": None}
+        self._tickers_task: asyncio.Task | None = None
+        self._rules_task: asyncio.Task | None = None
+        self.market_data_diagnostics: dict = {}
 
     async def _get(self, path: str, **kwargs: Any) -> Any:
         self.safety.assert_paper_mode()
@@ -78,18 +91,68 @@ class HummingbotPaperDataClient:
         response.raise_for_status()
         return response.json()
 
-    async def get_tickers(self) -> dict[str, dict[str, Any]]:
+    async def _fetch_tickers(self, *, force: bool) -> dict[str, dict[str, Any]]:
+        started = time.monotonic()
         result = await self._get(
             "/market-data/tickers",
-            params={"connectors": PAPER_CONNECTOR, "refresh": "true", "max_age": "30"},
+            params={"connectors": PAPER_CONNECTOR,
+                    "refresh": "true" if force else "false",
+                    "max_age": str(int(self.ticker_cache_ttl_seconds))},
         )
-        return result.get("tickers", {}).get(PAPER_CONNECTOR, {})
+        tickers = result.get("tickers", {}).get(PAPER_CONNECTOR, {}) if isinstance(result, dict) else {}
+        if not isinstance(tickers, dict):
+            raise RuntimeError("Hummingbot ticker response is not an object")
+        async with self._cache_lock:
+            self._tickers_cache = {"at": time.monotonic(), "value": tickers}
+            self.market_data_diagnostics["tickers"] = {
+                "fetched_at": time.time(), "duration_seconds": round(time.monotonic() - started, 3),
+                "forced_refresh": force, "ticker_count": len(tickers),
+            }
+        return tickers
 
-    async def get_trading_rules(self) -> dict[str, dict[str, Any]]:
+    async def get_tickers(self, *, force: bool = False) -> dict[str, dict[str, Any]]:
+        """Return one shared ticker snapshot; concurrent callers await one request."""
+        async with self._cache_lock:
+            cached = self._tickers_cache["value"]
+            fresh = cached is not None and time.monotonic() - self._tickers_cache["at"] < self.ticker_cache_ttl_seconds
+            if fresh and not force:
+                return cached
+            if self._tickers_task is None or self._tickers_task.done():
+                self._tickers_task = asyncio.create_task(self._fetch_tickers(force=force or not fresh))
+            task = self._tickers_task
+        try:
+            return await task
+        except Exception:
+            async with self._cache_lock:
+                if self._tickers_task is task:
+                    self._tickers_task = None
+            raise
+
+    async def _fetch_rules(self) -> dict[str, dict[str, Any]]:
         result = await self._get(f"/connectors/{PAPER_CONNECTOR}/trading-rules")
         if not isinstance(result, dict):
             raise RuntimeError("Hummingbot trading-rules response is not an object")
+        async with self._cache_lock:
+            self._rules_cache = {"at": time.monotonic(), "value": result}
         return result
+
+    async def get_trading_rules(self, *, force: bool = False) -> dict[str, dict[str, Any]]:
+        """Return one shared trading-rules snapshot."""
+        async with self._cache_lock:
+            cached = self._rules_cache["value"]
+            fresh = cached is not None and time.monotonic() - self._rules_cache["at"] < self.ticker_cache_ttl_seconds
+            if fresh and not force:
+                return cached
+            if self._rules_task is None or self._rules_task.done():
+                self._rules_task = asyncio.create_task(self._fetch_rules())
+            task = self._rules_task
+        try:
+            return await task
+        except Exception:
+            async with self._cache_lock:
+                if self._rules_task is task:
+                    self._rules_task = None
+            raise
 
     async def get_order_book(self, trading_pair: str, depth: int = 5) -> dict[str, Any]:
         return await self._post(

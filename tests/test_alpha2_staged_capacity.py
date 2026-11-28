@@ -25,9 +25,11 @@ def market(index):
 
 
 class Scanner:
-    def __init__(self,items): self.items=items
+    def __init__(self,items):
+        self.items=items
+        self.by_pair={item.trading_pair:item for item in items}
     async def scan(self): return self.items
-    async def inspect_pair(self,pair): return None
+    async def inspect_pair(self,pair): return self.by_pair.get(pair)
 
 
 class PaperExecution:
