@@ -1,0 +1,215 @@
+{
+  "steps": [
+    {
+      "step": "http_buy",
+      "order_id": "buy://BTC-USD/db18db2b02c890868a2fc270a2",
+      "status": "FILLED",
+      "qty": "0.2833001",
+      "gross": "28.344175005",
+      "fee": "0.11337670002"
+    },
+    {
+      "step": "http_sell",
+      "order_id": "sell://BTC-USD/b214a4853ed108a1e5c808ada5",
+      "status": "FILLED",
+      "target_price": "102.7",
+      "qty": "0.2833001",
+      "gross": "29.09492027",
+      "fee": "0.072737300675"
+    },
+    {
+      "step": "settlement",
+      "recovered_before": "29.022182969325",
+      "recovered_after_first": "29.022182969325",
+      "recovered_after_second": "29.022182969325",
+      "realized_pnl": "0.564631264305",
+      "open_positions": 0,
+      "reconcile_results": [
+        [],
+        []
+      ]
+    }
+  ],
+  "http": [
+    {
+      "method": "POST",
+      "path": "/market-data/trading-pair/add",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/trading/orders",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/trading/orders/search",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/trading/orders/search",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/trading/orders/search",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/trading/orders/search",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/trading/orders/search",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/trading/orders/search",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/trading/orders/search",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/trading/orders/search",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/trading/orders/search",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/trading/orders/search",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/trading/orders/search",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/trading/trades",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/market-data/order-book/restart/kraken_paper_trade",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/market-data/trading-pair/add",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/market-data/trading-pair/add",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/trading/orders",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/trading/orders/search",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/trading/orders/search",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/trading/trades",
+      "status": 200
+    }
+  ],
+  "ok": true,
+  "api_consumed_receipts": [
+    {
+      "receipt_id": "dce25e3bf16546b2a522d742294e33d3",
+      "proposal_id": "9e10b05b-fd91-40fe-b084-72438737456b",
+      "method": "POST",
+      "path": "/trading/orders",
+      "response_status": 201,
+      "order_id": "buy://BTC-USD/30c6614591371b44338e5c765d",
+      "consumed_at": 1795901162.1640294
+    },
+    {
+      "receipt_id": "f421988650104b2e849e505aa3b9b830",
+      "proposal_id": "76138c41-c962-453a-ac9e-056e1e86c89e",
+      "method": "POST",
+      "path": "/trading/orders",
+      "response_status": 201,
+      "order_id": "buy://BTC-USD/6694fb8d705f887eb428fe19d2",
+      "consumed_at": 1795901204.988835
+    },
+    {
+      "receipt_id": "d871ad40a68c4d5789512e7953ca68ed",
+      "proposal_id": "0c0f1ecd-ca62-44c1-93f4-25480ed4c796",
+      "method": "POST",
+      "path": "/trading/orders",
+      "response_status": 201,
+      "order_id": "buy://BTC-USD/929b12ea092dff0c0ecf5ea7a2",
+      "consumed_at": 1795901254.3003762
+    },
+    {
+      "receipt_id": "805a3f5c6e804c648ccb5f5471dde865",
+      "proposal_id": "c7f61e99-396f-44d7-9167-6f7998222c86",
+      "method": "POST",
+      "path": "/trading/orders",
+      "response_status": 201,
+      "order_id": "sell://BTC-USD/90b4f6e9aeac093959374101ad",
+      "consumed_at": 1795901259.686511
+    },
+    {
+      "receipt_id": "44b574be4d2847a881e36b9ae91c6749",
+      "proposal_id": "57c9777f-e6a6-48cb-a032-751808bd405b",
+      "method": "POST",
+      "path": "/trading/orders",
+      "response_status": 201,
+      "order_id": "buy://BTC-USD/32a1bee01c2aeaeeec19e3ab65",
+      "consumed_at": 1795901434.837879
+    },
+    {
+      "receipt_id": "1c24ea19791c46d29220700d6c16d673",
+      "proposal_id": "27eed64e-1d0b-4c04-8a2f-0b8073cf49a0",
+      "method": "POST",
+      "path": "/trading/orders",
+      "response_status": 201,
+      "order_id": "sell://BTC-USD/4c16ef8396d4c988acd89f8d73",
+      "consumed_at": 1795901440.3280034
+    },
+    {
+      "receipt_id": "6f608ce45df843bd9ea06877ba5b5b0a",
+      "proposal_id": "534334dd-d541-4732-bf3f-86ae3095185a",
+      "method": "POST",
+      "path": "/trading/orders",
+      "response_status": 201,
+      "order_id": "buy://BTC-USD/db18db2b02c890868a2fc270a2",
+      "consumed_at": 1795901584.9744017
+    },
+    {
+      "receipt_id": "27c63fb6995240d28c7af02aaabd175e",
+      "proposal_id": "acc2ac31-cfc6-4840-8789-634ef9dd0b65",
+      "method": "POST",
+      "path": "/trading/orders",
+      "response_status": 201,
+      "order_id": "sell://BTC-USD/b214a4853ed108a1e5c808ada5",
+      "consumed_at": 1795901591.7627773
+    }
+  ]
+}
