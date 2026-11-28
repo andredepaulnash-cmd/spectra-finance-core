@@ -32,6 +32,15 @@ case "${1:-open}" in
   *) echo "Usage: spectra-alpha2-desktop [--no-open|--stop]" >&2; exit 2 ;;
 esac
 
+# Prefer the native PyQt6 application when its dependencies are available.
+if "$PYTHON" -c "import PyQt6, PyQt6.QtWebEngineWidgets" >/dev/null 2>&1; then
+  if [[ "${1:-open}" != "--no-open" ]]; then
+    exec "$PYTHON" -m spectra_alpha2.desktop_native
+  fi
+  exit 0
+fi
+
+# Fallback: loopback web dashboard.
 if ! curl -fsS --max-time 2 "$URL/api/health" >/dev/null 2>&1; then
   mkdir -p "$INSTALL_DIR"
   nohup "$PYTHON" -m spectra_alpha2.desktop --host 127.0.0.1 --port 8765 > "$INSTALL_DIR/desktop.log" 2>&1 &

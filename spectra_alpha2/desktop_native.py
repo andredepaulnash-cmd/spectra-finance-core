@@ -75,17 +75,34 @@ def _wait_for_dashboard(timeout_seconds: float = 10.0) -> bool:
 def _check_paper_only_policy() -> tuple[bool, str]:
     from spectra_alpha2.desktop import _read_env
 
-    core_env = _read_env(Path.home() / "SpectraFinance-Alpha2" / "spectra-finance-core" / ".env.core")
-    api_env = _read_env(Path.home() / "SpectraFinance-Alpha2" / "spectra-hummingbot-api" / ".env")
+    install_dir = Path(os.environ.get("SPECTRA_ALPHA2_HOME", Path.home() / "SpectraFinance-Alpha2"))
+    core_env = _read_env(install_dir / "spectra-finance-core" / ".env.core")
+    api_env = _read_env(install_dir / "spectra-hummingbot-api" / ".env")
+    if not core_env:
+        return False, "Core environment file not found"
+    if not api_env:
+        return False, "API environment file not found"
     if core_env.get("SPECTRA_PAPER_ONLY") != "true":
-        return False, "SPECTRA_PAPER_ONLY is not true"
+        return False, "Core paper-only flag is not enabled"
     if core_env.get("SPECTRA_ALLOW_LIVE_EXECUTION") != "false":
-        return False, "Live execution is not disabled"
+        return False, "Core live execution is not disabled"
     if api_env.get("SPECTRA_PAPER_ONLY") != "true":
-        return False, "API paper-only flag is not true"
+        return False, "API paper-only flag is not enabled"
     if api_env.get("SPECTRA_ALLOW_LIVE_EXECUTION") != "false":
         return False, "API live execution is not disabled"
+    if core_env.get("SPECTRA_PAPER_CONNECTORS") != "kraken_paper_trade" and core_env.get("SPECTRA_PAPER_CONNECTOR") != "kraken_paper_trade":
+        return False, "Paper connector is not kraken_paper_trade"
     return True, "Paper-only policy verified"
+
+
+def _check_first_run() -> bool:
+    marker = Path.home() / ".spectra-alpha2-first-run-complete"
+    return marker.is_file()
+
+
+def _mark_first_run_complete() -> None:
+    marker = Path.home() / ".spectra-alpha2-first-run-complete"
+    marker.write_text("complete\n", encoding="utf-8")
 
 
 def _make_splash_pixmap() -> QPixmap:
@@ -205,11 +222,32 @@ def main(argv=None) -> int:
 
     _update_splash(splash, "Validating paper-only policy…")
     app.processEvents()
+    policy_ok, policy_msg = _check_paper_only_policy()
     time.sleep(0.2)
 
     _update_splash(splash, "Loading dashboard…")
     app.processEvents()
     time.sleep(0.2)
+
+    # First-run readiness dialog
+    if not _check_first_run():
+        from PyQt6.QtWidgets import QMessageBox
+
+        splash.close()
+        msg = QMessageBox()
+        msg.setWindowTitle("Spectra Finance Alpha 2.0 — First Run")
+        msg.setIcon(QMessageBox.Icon.Information)
+        msg.setText("Welcome to Spectra Finance Alpha 2.0")
+        msg.setInformativeText(
+            "AI-Driven Financial & Capital Management\n\n"
+            "Paper-only execution mode: " + ("VERIFIED" if policy_ok else "NOT VERIFIED") + "\n"
+            + policy_msg + "\n\n"
+            "The trading core remains stopped. No orders will be submitted.\n"
+            "This is a simulated paper environment only."
+        )
+        msg.setStandardButtons(QMessageBox.StandardButton.Ok)
+        msg.exec()
+        _mark_first_run_complete()
 
     window = QWidget()
     window.setWindowTitle("Spectra Finance Alpha 2.0 — Where Intelligence Commands Capital")

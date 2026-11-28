@@ -1,8 +1,8 @@
 [Desktop Entry]
 Name=Spectra Finance Alpha 2.0
 Comment=AI-Driven Financial & Capital Management
-Exec=spectra-alpha2-desktop
-Icon=spectra-alpha2
+Exec=@SPECTRA_EXEC@
+Icon=spectra-finance-alpha2
 Type=Application
 Categories=Finance;Office;
 Terminal=false
