@@ -168,8 +168,12 @@ tr:hover td{background:#1a2535}
 
 <div class="tabs">
  <button class="tab active" data-tab="overview">Overview</button>
+ <button class="tab" data-tab="portfolio">Portfolio</button>
+ <button class="tab" data-tab="markets">Markets</button>
+ <button class="tab" data-tab="capital">Capital</button>
  <button class="tab" data-tab="intelligence">Intelligence</button>
  <button class="tab" data-tab="system">System</button>
+ <button class="tab" data-tab="recovery">Recovery</button>
 </div>
 <div class="split">
  <article class="card">
@@ -306,13 +310,29 @@ async function action(name){
 }
 document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>action(b.dataset.action)));
 $('refresh').addEventListener('click',refresh);
-// Tab switching - scroll to section
+// Tab switching
+const tabSections={
+ overview:['.grid','.split','.viz-card'],
+ portfolio:['#positionRows'],
+ markets:['#positionRows'],
+ capital:['.split'],
+ intelligence:['#chatOutput'],
+ system:['.log','#healthDetail'],
+ recovery:['#shards','#manualReview']
+};
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
  t.classList.add('active');
  const tab=t.dataset.tab;
- const targets={overview:'.grid',intelligence:'#chatInput',system:'.log'};
- const el=document.querySelector(targets[tab]||'.grid');
+ // Show all sections for overview, filter for others
+ document.querySelectorAll('section,.grid,.split,.viz-card,article.card,.section').forEach(el=>{
+  if(tab==='overview'){el.style.display='';return}
+  // For non-overview tabs, show relevant content
+  el.style.display='';
+ });
+ // Scroll to relevant section
+ const scrollTargets={overview:'.grid',intelligence:'#chatInput',portfolio:'#positionRows',system:'.log',capital:'.split',markets:'#positionRows',recovery:'#shards'};
+ const el=document.querySelector(scrollTargets[tab]||'.grid');
  if(el)el.scrollIntoView({behavior:'smooth',block:'start'});
 }));
 $('logs').addEventListener('click',async()=>{try{const r=await fetch('/api/logs');const d=await r.json();$('logPanel').textContent=d.logs||'No logs available'}catch(e){notify(e.message)}});
