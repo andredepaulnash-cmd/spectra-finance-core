@@ -13,6 +13,7 @@ import httpx
 
 from .governor import CapitalAuthorization, CapitalDenied, CapitalGovernor
 from .safety import PaperSafetySettings
+from .shutdown import is_shutdown_requested
 
 LOGGER = logging.getLogger("spectra_alpha2.execution")
 
@@ -146,6 +147,8 @@ class HummingbotPaperExecutionClient:
         timeout_seconds: float=60,
     ) -> ExecutionResult:
         self.safety.assert_paper_mode()
+        if is_shutdown_requested():
+            raise ExecutionUncertain("shutdown requested; order dispatch blocked")
         if request_body.get("connector_name")!="kraken_paper_trade":
             raise ExecutionUncertain("executor refuses any connector except kraken_paper_trade")
         await self._ensure_paper_market_ready(str(request_body.get("trading_pair","")))
@@ -413,6 +416,8 @@ class HummingbotPaperExecutionClient:
         timeout_seconds: float=60,
     ) -> ExecutionResult:
         self.safety.assert_paper_mode()
+        if is_shutdown_requested():
+            raise ExecutionUncertain("shutdown requested; order dispatch blocked")
         if request_body.get("connector_name")!="kraken_paper_trade" or request_body.get("trade_type")!="SELL":
             raise ExecutionUncertain("executor permits only Governor-authorized Kraken paper sells")
         try:

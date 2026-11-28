@@ -180,11 +180,17 @@ class PortfolioSupervisor:
 
     async def run_once(self) -> CycleReport:
         """Run one portfolio cycle; serialize all callers against the same ledger."""
+        from .shutdown import is_shutdown_requested
+        if is_shutdown_requested():
+            raise RuntimeError("shutdown requested; portfolio cycle blocked")
         async with self._cycle_lock:
             return await self._run_once()
 
     async def _run_once(self) -> CycleReport:
         self.safety.assert_paper_mode()
+        from .shutdown import is_shutdown_requested
+        if is_shutdown_requested():
+            raise RuntimeError("shutdown requested; portfolio cycle blocked")
         reconciled = await self.execution.reconcile_pending(self.governor, timeout_seconds=0.1)
         positions_before = self.governor.list_positions()
         manual_review_flags = await self._process_recovery(positions_before)

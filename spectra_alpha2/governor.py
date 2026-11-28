@@ -340,6 +340,9 @@ class CapitalGovernor:
         strategy_origin: str = "TOP_GAINER",
     ) -> CapitalAuthorization:
         self._assert_paper()
+        from .shutdown import is_shutdown_requested
+        if is_shutdown_requested():
+            raise CapitalDenied("shutdown requested; capital reservation blocked")
         if strategy_origin not in {"TOP_GAINER","TOP_LOSER_REVERSAL"}:
             raise ValueError("strategy_origin must be TOP_GAINER or TOP_LOSER_REVERSAL")
         price = self._positive(reference_price, "reference_price")
@@ -561,6 +564,9 @@ class CapitalGovernor:
     ) -> ExitAuthorization:
         """Authorize the confirmed fixed net take-profit for TOP_GAINER lots only."""
         self._assert_paper()
+        from .shutdown import is_shutdown_requested
+        if is_shutdown_requested():
+            raise CapitalDenied("shutdown requested; exit authorization blocked")
         qty=self._positive(quantity,"quantity")
         price=self._positive(limit_price,"limit_price")
         if not idempotency_key:

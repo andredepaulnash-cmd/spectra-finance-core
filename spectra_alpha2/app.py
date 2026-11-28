@@ -8,6 +8,8 @@ import logging
 import os
 import signal
 from dataclasses import asdict
+
+from .shutdown import is_shutdown_requested, request_shutdown, reset_shutdown
 from decimal import Decimal
 
 from .condor import CondorAnalyzer
@@ -81,14 +83,12 @@ async def _run_forever() -> int:
     )
 
     shutdown_event = asyncio.Event()
-    shutdown_requested = False
 
     def _request_shutdown(signum, frame):
-        nonlocal shutdown_requested
-        if shutdown_requested:
+        if is_shutdown_requested():
             LOGGER.warning("shutdown already requested; ignoring repeated signal %s", signum)
             return
-        shutdown_requested = True
+        request_shutdown()
         LOGGER.info("shutdown signal received (%s); stopping after current cycle", signum)
         try:
             loop = asyncio.get_event_loop()
@@ -103,7 +103,7 @@ async def _run_forever() -> int:
             pass
 
     try:
-        while not shutdown_event.is_set():
+        while not shutdown_event.is_set() and not is_shutdown_requested():
             if enabled == "true":
                 try:
                     report=await supervisor.run_once()

@@ -104,8 +104,8 @@ def _issue_executor_dispatch_receipt(
         raise ValueError("unsupported dispatch intent")
     if not amount.is_finite() or amount <= 0:
         raise ValueError("authorized quote amount must be positive")
-    if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int) or not 1 <= ttl_seconds <= 60:
-        raise ValueError("receipt TTL must be between 1 and 60 seconds")
+    if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int) or not 1 <= ttl_seconds <= 30:
+        raise ValueError("receipt TTL must be between 1 and 30 seconds")
 
     method = str(method).upper()
     path = "/" + str(path).strip().lstrip("/")
