@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 
 from .governor import CapitalAuthorization, CapitalDenied, CapitalGovernor
+from .historical_quarantine import HistoricalReconciliationQuarantine
 from .safety import PaperSafetySettings
 from .shutdown import is_shutdown_requested
 
@@ -68,6 +69,7 @@ class HummingbotPaperExecutionClient:
         timeout_seconds: float=20,
         poll_interval_seconds: float=1,
         transport: httpx.AsyncBaseTransport | None=None,
+        historical_quarantine: HistoricalReconciliationQuarantine | None=None,
     ):
         self.safety=PaperSafetySettings.from_environment(environment)
         self.safety.assert_paper_mode()
@@ -82,6 +84,7 @@ class HummingbotPaperExecutionClient:
             transport=transport,
         )
         self.poll_interval_seconds=poll_interval_seconds
+        self.historical_quarantine = historical_quarantine or HistoricalReconciliationQuarantine.from_environment(environment)
         # Sanitized connector diagnostics (never contains credentials or keys).
         self.diagnostics: deque[dict] = deque(maxlen=50)
         self.quarantined_authorization_ids=frozenset(
@@ -169,6 +172,23 @@ class HummingbotPaperExecutionClient:
         raise ExecutionUncertain(
             f"connector request {path} exhausted retries ({type(last_error).__name__ if last_error else 'unknown'})"
         )
+
+    async def _observe_protected(self, trading_pair: str, order_id: str, authorization_id: str) -> None:
+        """Read connector evidence for a protected record without touching the ledger."""
+        try:
+            now = datetime.now(timezone.utc)
+            orders = await self._search_orders(trading_pair, start_time=now - timedelta(hours=24),
+                                               end_time=now + timedelta(seconds=2))
+            trades = await self._search_trades(trading_pair, start_time=now - timedelta(hours=24),
+                                               end_time=now + timedelta(seconds=2))
+            matched_order = next((item for item in orders.get("data", [])
+                                  if str(item.get("order_id")) == order_id), None)
+            matched_trades = [item for item in trades.get("data", [])
+                              if str(item.get("order_id")) == order_id]
+            self._diagnose("historical-record-observed", "protected-record",
+                           f"order={bool(matched_order)} trades={len(matched_trades)}")
+        except (ExecutionUncertain, httpx.HTTPError, ValueError) as exc:
+            self._diagnose("historical-observation-failed", "protected-record", type(exc).__name__)
 
     async def _recover_order_id(self,governor:CapitalGovernor,authorization_id:str,*,is_exit:bool=False) -> str | None:
         try:
@@ -329,6 +349,11 @@ class HummingbotPaperExecutionClient:
         timeout_seconds: float,
     ) -> ExecutionResult:
         self.safety.assert_paper_mode()
+        if self.historical_quarantine.is_protected(authorization_id=authorization_id, order_id=order_id):
+            self._diagnose("historical-record-protected", "settlement", self.historical_quarantine.reason_for(
+                authorization_id=authorization_id, order_id=order_id))
+            return ExecutionResult(authorization_id, order_id, "QUARANTINED",
+                                   Decimal("0"), Decimal("0"), Decimal("0"))
         if not authorization_id or not str(authorization_id).strip():
             raise ExecutionUncertain("CapitalGovernor authorization ID is required")
         if not order_id or not str(order_id).strip():
@@ -545,6 +570,11 @@ class HummingbotPaperExecutionClient:
         *,timeout_seconds:float,
     ) -> ExecutionResult:
         self.safety.assert_paper_mode()
+        if self.historical_quarantine.is_protected(authorization_id=authorization_id, order_id=order_id):
+            self._diagnose("historical-record-protected", "exit-settlement", self.historical_quarantine.reason_for(
+                authorization_id=authorization_id, order_id=order_id))
+            return ExecutionResult(authorization_id, order_id, "QUARANTINED",
+                                   Decimal("0"), Decimal("0"), Decimal("0"))
         if not authorization_id or not str(authorization_id).strip():
             raise ExecutionUncertain("CapitalGovernor exit authorization ID is required")
         if not order_id or not str(order_id).strip():
@@ -637,6 +667,24 @@ class HummingbotPaperExecutionClient:
         self.safety.assert_paper_mode()
         results=[]
         for pending in governor.list_pending_authorizations():
+            pending_order_id = str(pending.get("order_id") or "")
+            if self.historical_quarantine.is_protected(
+                authorization_id=str(pending.get("authorization_id") or ""),
+                order_id=pending_order_id,
+                position_id=str(pending.get("position_id") or ""),
+            ):
+                self._diagnose("historical-record-skipped", "reconcile",
+                               self.historical_quarantine.reason_for(
+                                   authorization_id=str(pending.get("authorization_id") or ""),
+                                   order_id=pending_order_id))
+                if pending_order_id:
+                    await self._observe_protected(str(pending.get("asset_id") or "BTC-USD"),
+                                                  pending_order_id,
+                                                  str(pending.get("authorization_id") or ""))
+                results.append(ExecutionResult(
+                    str(pending.get("authorization_id") or ""), pending_order_id, "QUARANTINED",
+                    Decimal("0"), Decimal("0"), Decimal("0")))
+                continue
             if pending["authorization_id"] in self.quarantined_authorization_ids or str(pending.get("order_id") or "") in self.quarantined_order_ids:
                 LOGGER.warning("skipping quarantined legacy authorization %s / order %s during reconciliation", pending["authorization_id"], pending.get("order_id"))
                 continue

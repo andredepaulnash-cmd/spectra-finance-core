@@ -255,6 +255,7 @@ tr:hover td{background:#1a2535}
      <div class="pool"><span class="pool-label">Execution connector</span><b class="pill good">kraken_paper_trade</b></div>
      <div class="pool"><span class="pool-label">Live execution</span><b class="pill good">Disabled</b></div>
      <div class="pool"><span class="pool-label">New admissions</span><b data-bind="engineAdmissions" class="pill">Checking</b></div>
+     <div class="pool"><span class="pool-label">Historical quarantine</span><b data-bind="historicalQuarantine" class="pill">Checking</b></div>
      <div class="pool"><span class="pool-label">Desktop bind</span><b class="pill good">127.0.0.1 only</b></div>
      <div class="hint" id="healthDetail" data-bind="healthDetail" style="margin-top:16px">Waiting for local service health checks.</div>
     </article>
@@ -417,6 +418,7 @@ tr:hover td{background:#1a2535}
      <div class="pool"><span class="pool-label">Execution connector</span><b class="pill good">kraken_paper_trade</b></div>
      <div class="pool"><span class="pool-label">Live execution</span><b class="pill good">Disabled</b></div>
      <div class="pool"><span class="pool-label">New admissions</span><b data-bind="engineAdmissions" class="pill">Checking</b></div>
+     <div class="pool"><span class="pool-label">Historical quarantine</span><b data-bind="historicalQuarantine" class="pill">Checking</b></div>
      <div class="pool"><span class="pool-label">Desktop bind</span><b class="pill good">127.0.0.1 only</b></div>
      <div class="pool"><span class="pool-label">Paper-only mode</span><b class="pill good">Enabled</b></div>
      <div class="hint" id="healthDetail__2" data-bind="healthDetail" style="margin-top:16px">Waiting for local service health checks.</div>
@@ -599,6 +601,9 @@ function renderStatus(data){
  const pause=(data.core&&data.core.admission_pause)||null;
  setText('engineAdmissions', pause?(pause.paused?'PAUSED — '+pause.reason:'ENABLED'):'Unavailable');
  setClass('engineAdmissions','pill '+(pause?(pause.paused?'warn':'good'):''));
+ const hq=data.core&&data.core.historical_quarantine;
+ setText('historicalQuarantine',hq?(hq.enabled?'ACTIVE · '+hq.protected_count+' records':'DISABLED'):'Unavailable');
+ setClass('historicalQuarantine','pill '+(hq&&hq.enabled?'warn':''));
  setText('initialAvailable', offline?'Unavailable':money(poolValue(initial,'available')));
  setText('initialHint', offline?'Core offline':'Available of '+money(poolValue(initial,'budget')));
  setText('recoveryAvailable', offline?'Unavailable':money(poolValue(recovery,'available')));

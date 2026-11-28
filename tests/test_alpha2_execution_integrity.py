@@ -463,9 +463,12 @@ async def test_quarantined_legacy_order_is_not_reconciled():
     env["SPECTRA_QUARANTINED_ORDER_IDS"] = "buy://HYPE-USD/d53ae0e4c69c0fd94647900bfe"
     requests = []
 
+    # Phase 20C intentionally permits read-only connector evidence retrieval for
+    # protected records while forbidding any ledger mutation. The former test
+    # asserted zero requests; that would prevent required evidence monitoring.
     def handler(request):
-        requests.append(request)
-        raise AssertionError("quarantined order must not be queried")
+        requests.append(request.url.path)
+        return httpx.Response(200, json={"data": []})
 
     governor = QuarantineGovernor()
     client = HummingbotPaperExecutionClient(
@@ -477,6 +480,8 @@ async def test_quarantined_legacy_order_is_not_reconciled():
         poll_interval_seconds=0,
     )
     result = await client.reconcile_pending(governor, timeout_seconds=0.01)
-    assert result == []
-    assert requests == []
+    assert len(result) == 1 and result[0].status == "QUARANTINED"
+    assert set(requests) <= {"/trading/orders/search", "/trading/trades"}
+    assert governor.calls == []
+    assert getattr(governor, "release_calls", []) == []
     await client.close()

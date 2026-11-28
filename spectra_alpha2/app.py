@@ -15,6 +15,7 @@ from decimal import Decimal
 from .condor import CondorAnalyzer
 from .config import Alpha2Config
 from .execution import HummingbotPaperExecutionClient
+from .historical_quarantine import HistoricalReconciliationQuarantine
 from .governor import CapitalGovernor
 from .market_data import HummingbotPaperDataClient, ResearchScanner
 from .supervisor import PortfolioSupervisor
@@ -43,11 +44,13 @@ def build_runtime():
         entry_quote_assets=config.entry_quote_assets,
         max_spread_fraction=config.max_spread_fraction,
     )
+    historical_quarantine=HistoricalReconciliationQuarantine.from_environment(environment)
     execution=HummingbotPaperExecutionClient(
         config.hummingbot_api_url,
         api_username=config.hummingbot_api_username,
         api_password=config.hummingbot_api_password,
         environment=environment,
+        historical_quarantine=historical_quarantine,
     )
     supervisor=PortfolioSupervisor(
         governor,scanner,CondorAnalyzer(),execution,
@@ -217,6 +220,7 @@ def _status() -> int:
             "reconciliation_and_exits_continue":True,
         },
         "reconcile_timeout_seconds":config.reconcile_timeout_seconds,
+        "historical_quarantine":HistoricalReconciliationQuarantine.from_environment(dict(os.environ)).audit(),
         "positions":governor.list_positions(),
         "pending_authorizations":governor.list_pending_authorizations(),
         "portfolio":governor.snapshot(),
