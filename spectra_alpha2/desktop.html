@@ -54,6 +54,12 @@ main{max-width:1320px;margin:0 auto;padding:24px 28px 48px}
 .hint{font-size:11px;color:var(--dim);margin-top:4px}
 
 /* Sections */
+.tabs{display:flex;gap:4px;margin:0 0 20px;padding:4px;background:var(--panel);border-radius:12px;border:1px solid var(--line)}
+.tab{flex:1;padding:10px 16px;border:none;border-radius:8px;background:transparent;color:var(--muted);font:600 12px/1 Inter,system-ui,sans-serif;cursor:pointer;transition:all .15s;text-align:center}
+.tab:hover{color:var(--text);background:var(--panel2)}
+.tab.active{background:linear-gradient(135deg,#6d28d9,#7c3aed);color:#f5f3ff}
+.tab-content{display:none}
+.tab-content.active{display:block}
 .section{display:flex;align-items:center;justify-content:space-between;margin:24px 0 10px;gap:12px}
 .section h2{font-size:14px;margin:0;letter-spacing:-.01em;font-weight:700;color:var(--silver)}
 .section .sub{color:var(--muted);font-size:11px}
@@ -153,14 +159,18 @@ tr:hover td{background:#1a2535}
  <span class="pill good">LIVE EXECUTION DISABLED</span>
 </section>
 
-<div class="grid">
+<div class="grid" data-section="overview">
  <article class="card"><div class="metric-label">Configured paper equity</div><div class="metric">$25,000</div><div class="hint">Simulated account base (not verified balance)</div></article>
  <article class="card"><div class="metric-label">Initial-entry pool</div><div class="metric" id="initialAvailable">$6,250</div><div class="hint" id="initialHint">Configured allocation</div></article>
  <article class="card"><div class="metric-label">VCAP recovery pool</div><div class="metric" id="recoveryAvailable">$18,750</div><div class="hint" id="recoveryHint">Configured allocation</div></article>
  <article class="card"><div class="metric-label">Realized P&amp;L</div><div class="metric" id="realized">$0.00</div><div class="hint" id="realizedHint">Confirmed and reconciled only</div></article>
 </div>
 
-<div class="section"><h2>Capital intelligence</h2><span class="sub">Allocation, exposure, and position capacity</span></div>
+<div class="tabs">
+ <button class="tab active" data-tab="overview">Overview</button>
+ <button class="tab" data-tab="intelligence">Intelligence</button>
+ <button class="tab" data-tab="system">System</button>
+</div>
 <div class="split">
  <article class="card">
   <div class="pool"><span class="pool-label">Initial budget</span><b id="initialBudget">$6,250.00</b></div>
@@ -293,6 +303,15 @@ async function action(name){
 }
 document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>action(b.dataset.action)));
 $('refresh').addEventListener('click',refresh);
+// Tab switching - scroll to section
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
+ document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+ t.classList.add('active');
+ const tab=t.dataset.tab;
+ const targets={overview:'.grid',intelligence:'#chatInput',system:'.log'};
+ const el=document.querySelector(targets[tab]||'.grid');
+ if(el)el.scrollIntoView({behavior:'smooth',block:'start'});
+}));
 $('logs').addEventListener('click',async()=>{try{const r=await fetch('/api/logs');const d=await r.json();$('logPanel').textContent=d.logs||'No logs available'}catch(e){notify(e.message)}});
 $('chatSend').addEventListener('click',async()=>{
  const input=$('chatInput');const msg=input.value.trim();if(!msg)return;
