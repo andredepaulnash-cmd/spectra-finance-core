@@ -91,10 +91,11 @@ def test_exact_schedule_amounts_and_ceiling_mapping():
     ceiling = combined_exposure_ceiling(policy)
     assert ceiling["initial_gross"] == "30" and ceiling["dca_gross"] == "450"
     assert ceiling["vcap_gross_verified"] == "400"
-    assert ceiling["approved_gross_total"] == "880"
-    assert ceiling["approved_fees"] if False else True
-    assert ceiling["fee_reserve_total"] == "3.520"
-    assert ceiling["derived_ceiling"] == "883.520"
+    assert ceiling["theoretical_strategy_gross"] == "880"
+    assert ceiling["fee_inclusive_strategy_max"] == "883.520"
+    assert ceiling["hard_governor_ceiling"] == "1000"
+    assert ceiling["operative_ceiling"] == "1000"
+    assert ceiling["strategy_fits_hard_ceiling"] is True
     assert ceiling["provisional_1400_verified"] is False
     assert drawdown(Decimal("100"), Decimal("76")) == Decimal("-0.24")
 
@@ -191,7 +192,7 @@ def test_lifecycle_call_paths_are_wired_in_source():
         assert needle in execution
 
 
-def test_audit_finding_reserved_recovery_step_is_omitted_from_exposure(tmp_path):
+def test_reserved_recovery_step_is_counted_once(tmp_path):
     gov = new_gov(tmp_path)
     pid = open_initial(gov)
     step = next(s for s in gov.recovery_policy.steps if s.step_id == "DCA_1")
@@ -204,6 +205,6 @@ def test_audit_finding_reserved_recovery_step_is_omitted_from_exposure(tmp_path)
     assert reserved_lots and Decimal(reserved_lots[0]["remaining_quantity"]) == 0
     with gov._connect() as conn:
         committed = gov._asset_outstanding_gross(conn, "AAA-USD")
-    # Audit finding: RESERVED lots on OPEN positions are omitted; only confirmed fills count.
-    assert committed == Decimal("30")
+    # Remediated: the RESERVED lot is counted once in addition to the confirmed initial fill.
+    assert committed == Decimal("60")
     assert Decimal(auth.gross_notional) == Decimal("30")

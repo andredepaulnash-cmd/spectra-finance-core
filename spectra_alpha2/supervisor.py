@@ -280,6 +280,8 @@ class PortfolioSupervisor:
             try:
                 eligible = [p for p in positions_for_exit if p["status"] == "OPEN" and not p.get("manual_review_required")]
                 blocks = 0
+                proposals: list[tuple[dict, object, object, str]] = []
+                demands: list[dict] = []
                 for position in eligible:
                     asset_id = position["asset_id"]
                     try:
@@ -291,12 +293,36 @@ class PortfolioSupervisor:
                         continue
                     state = self.governor.recovery_state(position["position_id"])
                     snapshot = self.governor.snapshot()
-                    await self.recovery_engine.run(
+                    decision = self.recovery_engine.propose(
                         position=position, candidate=candidate,
                         lots=state["lots"], shards=state["shards"], steps=state["steps"],
                         recovery_available=Decimal(snapshot["pools"]["RECOVERY"]["available"]),
                         initial_available=Decimal(snapshot["pools"]["INITIAL"]["available"]),
                         asset_exposure=Decimal(position.get("gross_committed") or 0))
+                    if hasattr(decision, "step_id") is False:
+                        blocks += 1
+                        continue
+                    demand_id = f"recovery-{position['position_id']}-{decision.step_id}"
+                    demands.append({
+                        "demand_id": demand_id, "position_id": position["position_id"],
+                        "asset_id": asset_id, "action_id": decision.step_id,
+                        "action_type": decision.stage, "gross_notional": decision.gross_notional,
+                        "current_price": Decimal(str(candidate.last_price)),
+                        "idempotency_key": demand_id,
+                        "priority": 0 if decision.stage == "DCA" else 1,
+                    })
+                    proposals.append((position, candidate, decision, demand_id))
+                if demands:
+                    allocation = self.governor.reserve_scheduled_batch(demands)
+                    approved = {item["demand_id"]: item for item in allocation["approved"]}
+                    for position, candidate, decision, demand_id in proposals:
+                        if demand_id not in approved:
+                            continue
+                        await self.recovery_engine.execute_authorized(
+                            position=position, candidate=candidate,
+                            proposal=decision, authorization=approved[demand_id]["authorization"])
+                    if allocation["rejected"]:
+                        degraded.append("recovery_engine: %d scheduled demand(s) rejected" % len(allocation["rejected"]))
                 if blocks:
                     stages["recovery_engine"] = "partial"
                     degraded.append("recovery_engine: %d asset(s) unavailable" % blocks)

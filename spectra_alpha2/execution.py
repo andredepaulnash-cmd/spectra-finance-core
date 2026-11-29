@@ -485,6 +485,17 @@ class HummingbotPaperExecutionClient:
         if actual_fee_quote > gross * Decimal("0.004") * Decimal("1.1"):
             raise ExecutionUncertain("fill fee exceeds the configured Kraken paper fee allowance")
         try:
+            evidence = []
+            for item in fills:
+                amount = Decimal(str(item.get("amount", "0")))
+                price = Decimal(str(item.get("price", "0")))
+                evidence.append({
+                    "trade_id": str(item.get("trade_id") or (
+                        f"{order_id}:{item.get('timestamp')}:{amount}:{price}")),
+                    "amount": amount, "price": price,
+                    "gross_notional": amount * price,
+                    "fee_quote": self._quote_fee_for_trade(item, trading_pair),
+                })
             governor.settle_fill(
                 authorization_id,
                 actual_gross_notional=gross,
@@ -492,6 +503,8 @@ class HummingbotPaperExecutionClient:
                 actual_quantity=quantity,
                 average_price=average_price,
                 order_id=order_id,
+                fills=evidence,
+                final=True,
             )
         except CapitalDenied as exc:
             # Idempotent reconciliation: an already-settled authorization must not be

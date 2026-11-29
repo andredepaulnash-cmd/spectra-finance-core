@@ -152,15 +152,20 @@ def combined_exposure_ceiling(policy: RecoveryPolicy) -> dict:
     vcap_approved = all(step.amount_approved for step in policy.steps if step.stage != "DCA")
     approved_gross = policy.initial_entry_gross + dca_gross + vcap_gross
     approved_fees = approved_gross * BUY_FEE_RATE
+    hard_ceiling = MAX_ASSET_GROSS_NOTIONAL
+    configured = hard_ceiling
+    operative = min(configured, hard_ceiling)
     return {
         "initial_gross": str(policy.initial_entry_gross),
         "dca_gross": str(dca_gross),
         "vcap_gross_verified": str(vcap_gross),
         "vcap_amounts_complete": vcap_approved,
-        "approved_gross_total": str(approved_gross),
-        "fee_reserve_total": str(approved_fees),
-        "derived_ceiling": str(approved_gross + approved_fees) if vcap_approved else None,
-        "operative_ceiling": str(approved_gross + approved_fees) if vcap_approved else str(MAX_ASSET_GROSS_NOTIONAL),
+        "theoretical_strategy_gross": str(approved_gross),
+        "fee_inclusive_strategy_max": str(approved_gross + approved_fees),
+        "configured_policy_ceiling": str(configured),
+        "hard_governor_ceiling": str(hard_ceiling),
+        "operative_ceiling": str(operative),
+        "strategy_fits_hard_ceiling": approved_gross + approved_fees <= hard_ceiling,
         "provisional_1400_verified": vcap_approved and approved_gross == Decimal("1400"),
     }
 
@@ -298,58 +303,72 @@ class RecoveryEngine:
         self.last_decisions.append(entry)
         self.last_decisions = self.last_decisions[-50:]
 
+    def propose(self, *, position: dict, candidate, lots: list[dict],
+                shards: list[dict], steps: list[dict],
+                recovery_available: Decimal, asset_exposure: Decimal,
+                quarantined: bool = False, uncertain: bool = False,
+                fresh_price: bool = True, initial_available: Decimal | None = None):
+        price = Decimal(str(getattr(candidate, "last_price", 0)))
+        return plan(position, lots, shards, steps, price,
+                    policy=self.policy, now=__import__("time").time(),
+                    quarantined=quarantined, uncertain=uncertain,
+                    fresh_price=fresh_price,
+                    recovery_available=recovery_available,
+                    asset_exposure=asset_exposure,
+                    initial_available=initial_available)
+
+    async def execute_authorized(self, *, position: dict, candidate, proposal,
+                                 authorization, timeout_seconds: float = 60) -> dict:
+        from .order_builder import build_buy_market_order
+        price = Decimal(str(getattr(candidate, "last_price", 0)))
+        draft = build_buy_market_order(
+            candidate, gross_quote_budget=authorization.gross_notional,
+            max_slippage_fraction=self.max_slippage_fraction,
+            strategy_origin=str(position.get("strategy_origin", "TOP_GAINER")))
+        result = await self.execution.submit_authorized_buy(
+            self.governor, authorization, draft.request_body,
+            timeout_seconds=timeout_seconds,
+            shard_id=proposal.step_id if proposal.stage != "DCA" else None)
+        if proposal.stage != "DCA":
+            shard_id = f"{position['position_id']}:{proposal.step_id}"
+            try:
+                self.governor.activate_vcap_shard(shard_id)
+            except Exception:
+                pass
+        entry = {"asset": position.get("asset_id"), "decision": "AUTHORIZED",
+                 "step_id": proposal.step_id, "stage": proposal.stage,
+                 "gross": str(proposal.gross_notional), "drawdown": str(proposal.drawdown),
+                 "order_id": result.order_id, "status": result.status,
+                 "hybrid_option_c": proposal.hybrid_option_c}
+        self._record(entry)
+        return {"ok": True, "proposal": proposal, "authorization": authorization,
+                "result": result, "entry": entry}
+
     async def run(self, *, position: dict, candidate, lots: list[dict],
                   shards: list[dict], steps: list[dict],
                   recovery_available: Decimal, asset_exposure: Decimal,
                   quarantined: bool = False, uncertain: bool = False,
                   fresh_price: bool = True, initial_available: Decimal | None = None,
                   timeout_seconds: float = 60) -> dict:
-        from .order_builder import build_buy_market_order
-        price = Decimal(str(getattr(candidate, "last_price", 0)))
-        decision = plan(position, lots, shards, steps, price,
-                        policy=self.policy, now=__import__("time").time(),
-                        quarantined=quarantined, uncertain=uncertain,
-                        fresh_price=fresh_price,
-                        recovery_available=recovery_available,
-                        asset_exposure=asset_exposure,
-                        initial_available=initial_available)
+        decision = self.propose(
+            position=position, candidate=candidate, lots=lots, shards=shards,
+            steps=steps, recovery_available=recovery_available,
+            asset_exposure=asset_exposure, quarantined=quarantined,
+            uncertain=uncertain, fresh_price=fresh_price,
+            initial_available=initial_available)
         if isinstance(decision, RecoveryBlock):
             self._record({"asset": position.get("asset_id"), "decision": decision.decision,
                           "reason": decision.reason})
             return {"ok": False, "block": decision.decision, "reason": decision.reason}
-        Authorization = self.governor.reserve_addition(
+        price = Decimal(str(getattr(candidate, "last_price", 0)))
+        authorization = self.governor.reserve_addition(
             position_id=position["position_id"], action_id=decision.step_id,
             gross_notional=decision.gross_notional, current_price=price,
             idempotency_key=f"recovery-{position['position_id']}-{decision.step_id}",
             action_type=decision.stage)
-        draft = build_buy_market_order(
-            candidate, gross_quote_budget=Authorization.gross_notional,
-            max_slippage_fraction=self.max_slippage_fraction,
-            strategy_origin=str(position.get("strategy_origin", "TOP_GAINER")))
-        result = await self.execution.submit_authorized_buy(
-            self.governor, Authorization, draft.request_body,
-            timeout_seconds=timeout_seconds, shard_id=decision.step_id if decision.stage != "DCA" else None)
-        if decision.stage != "DCA":
-            shard_id = f"{position['position_id']}:{decision.step_id}"
-            try:
-                self.governor.activate_vcap_shard(shard_id)
-            except Exception:
-                # The fill is already settled; activation is retried by normal
-                # shard reconciliation and must never duplicate settlement.
-                pass
-        entry = {"asset": position.get("asset_id"), "decision": "AUTHORIZED",
-                 "step_id": decision.step_id, "stage": decision.stage,
-                 "gross": str(decision.gross_notional), "drawdown": str(decision.drawdown),
-                 "order_id": result.order_id, "status": result.status,
-                 "hybrid_option_c": decision.hybrid_option_c}
-        self._record(entry)
-        return {"ok": True, "proposal": decision, "authorization": Authorization,
-                "result": result, "entry": entry}
-
-    def ready_for(self, stage: str) -> bool:
-        needed = [step for step in self.steps
-                  if (step.stage == "DCA") == (stage == "DCA")]
-        return self.enabled and bool(needed) and all(step.amount_approved for step in needed)
+        return await self.execute_authorized(
+            position=position, candidate=candidate, proposal=decision,
+            authorization=authorization, timeout_seconds=timeout_seconds)
 
     def audit(self) -> dict:
         return {"policy": self.policy.audit(), "recent_decisions": list(self.last_decisions)}

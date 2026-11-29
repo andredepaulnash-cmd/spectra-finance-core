@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 import time
 import uuid
 from dataclasses import dataclass
@@ -87,6 +88,7 @@ class CapitalGovernor:
         self.database_path = str(database_path)
         self.reservation_ttl_seconds = reservation_ttl_seconds
         self.recovery_policy = recovery_policy
+        self._batch_lock = threading.Lock()
         self.initial_entry_gross = self._positive(initial_entry_gross, "initial_entry_gross")
         if self.database_path != ":memory:":
             Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
@@ -223,6 +225,30 @@ class CapitalGovernor:
                     payload TEXT NOT NULL,
                     occurred_at REAL NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS fill_evidence (
+                    evidence_id TEXT PRIMARY KEY,
+                    authorization_id TEXT NOT NULL REFERENCES reservations(reservation_id),
+                    trade_id TEXT NOT NULL,
+                    quantity TEXT NOT NULL,
+                    price TEXT NOT NULL,
+                    fee_quote TEXT NOT NULL,
+                    gross_notional TEXT NOT NULL,
+                    recorded_at REAL NOT NULL,
+                    UNIQUE(authorization_id, trade_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_fill_evidence_authorization
+                    ON fill_evidence(authorization_id);
+                CREATE TABLE IF NOT EXISTS exit_fill_evidence (
+                    evidence_id TEXT PRIMARY KEY,
+                    authorization_id TEXT NOT NULL REFERENCES exit_authorizations(authorization_id),
+                    trade_id TEXT NOT NULL,
+                    quantity TEXT NOT NULL,
+                    price TEXT NOT NULL,
+                    fee_quote TEXT NOT NULL,
+                    gross_notional TEXT NOT NULL,
+                    recorded_at REAL NOT NULL,
+                    UNIQUE(authorization_id, trade_id)
+                );
                 """
             )
             vcap_columns={row[1]:row for row in conn.execute("PRAGMA table_info(vcap_shards)")}
@@ -291,43 +317,64 @@ class CapitalGovernor:
         return result
 
     def _asset_outstanding_gross(self, conn: sqlite3.Connection, asset_id: str) -> Decimal:
-        """Outstanding gross notional (excluding fees) for one asset; no double counting.
+        """Outstanding gross exposure for one asset, counted exactly once.
 
-        RESERVED: count positions.gross_committed (proposed/actual reservation), not fee_reserve
-        and not the separate RESERVED lot.
-        OPEN: count only active/filled position_lots' unsold remaining quantity times actual
-        gross buy notional per unit; do NOT add positions.gross_committed. Gross buy excludes
-        buy fees; remaining_cost_basis_quote (which includes buy fee) is not used.
-        CANCELLED/CLOSED/RELEASED/SETTLED-only/RESOLVED/no-fill/history contribute nothing.
-        Called inside BEGIN IMMEDIATE; any unreliable value raises CapitalDenied (fail closed).
+        RESERVED positions contribute their reservation once. For OPEN positions,
+        each independent lot contributes either (a) its full authorized gross while
+        still RESERVED/SUBMITTED with no confirmed fill, or (b) the pro-rata gross
+        of its confirmed remaining quantity plus any still-unfilled authorized
+        remainder while the reservation remains SUBMITTED. Closed, cancelled,
+        released and resolved fragments contribute nothing. Fees are never counted
+        as gross notional. Called inside BEGIN IMMEDIATE; fail closed on doubt.
         """
         try:
             total = ZERO
-            reserved_rows = conn.execute(
+            for row in conn.execute(
                 "SELECT gross_committed FROM positions WHERE asset_id=? AND status='RESERVED'",
-                (asset_id,),
-            ).fetchall()
-            for row in reserved_rows:
-                # RESERVED has no active lot yet; do not also sum reservations.gross_notional/position_lots.
+                (asset_id,)).fetchall():
                 total += self._nonnegative_decimal(row["gross_committed"], "positions.gross_committed")
-            lot_rows = conn.execute(
-                """SELECT l.gross_buy_notional,l.filled_quantity,l.remaining_quantity
-                FROM position_lots l JOIN positions p ON p.position_id=l.position_id
-                WHERE p.asset_id=? AND p.status='OPEN' AND l.status IN ('ACTIVE','FILLED')""",
-                (asset_id,),
-            ).fetchall()
-            for row in lot_rows:
-                remaining = self._nonnegative_decimal(row["remaining_quantity"], "position_lots.remaining_quantity")
-                if remaining == ZERO:
+            rows = conn.execute(
+                """SELECT l.status AS lot_status, l.gross_buy_notional, l.filled_quantity,
+                          l.remaining_quantity, r.status AS reservation_status,
+                          r.gross_notional AS reserved_gross
+                FROM position_lots l
+                JOIN positions p ON p.position_id=l.position_id
+                LEFT JOIN reservations r ON r.reservation_id=l.reservation_id
+                WHERE p.asset_id=? AND p.status='OPEN'
+                  AND l.status IN ('RESERVED','SUBMITTED','FILLED','ACTIVE')""",
+                (asset_id,)).fetchall()
+            for row in rows:
+                lot_status = str(row["lot_status"])
+                reservation_status = str(row["reservation_status"] or "")
+                reserved = self._nonnegative_decimal(row["reserved_gross"], "reservations.gross_notional")
+                if lot_status in {"RESERVED", "SUBMITTED"}:
+                    gross_buy = self._nonnegative_decimal(row["gross_buy_notional"], "gross_buy_notional")
+                    if gross_buy == ZERO:
+                        # No confirmed fill yet: count the authorization once.
+                        total += reserved
+                    else:
+                        filled = self._nonnegative_decimal(row["filled_quantity"], "filled_quantity")
+                        remaining = self._nonnegative_decimal(row["remaining_quantity"], "remaining_quantity")
+                        if filled <= ZERO or remaining > filled:
+                            raise CapitalDenied("cannot reliably calculate outstanding asset exposure")
+                        total += remaining * gross_buy / filled
+                        if reservation_status == ReservationStatus.SUBMITTED.value:
+                            unfilled = reserved - gross_buy
+                            if unfilled < ZERO:
+                                raise CapitalDenied("confirmed fill exceeds authorized gross")
+                            total += unfilled
                     continue
-                gross_buy = self._nonnegative_decimal(row["gross_buy_notional"], "position_lots.gross_buy_notional")
-                filled = self._nonnegative_decimal(row["filled_quantity"], "position_lots.filled_quantity")
-                if gross_buy <= ZERO or filled <= ZERO:
+                gross_buy = self._nonnegative_decimal(row["gross_buy_notional"], "gross_buy_notional")
+                filled = self._nonnegative_decimal(row["filled_quantity"], "filled_quantity")
+                remaining = self._nonnegative_decimal(row["remaining_quantity"], "remaining_quantity")
+                if gross_buy <= ZERO or filled <= ZERO or remaining > filled:
                     raise CapitalDenied("cannot reliably calculate outstanding asset exposure: missing actual fill")
-                if remaining > filled:
-                    raise CapitalDenied("cannot reliably calculate outstanding asset exposure: remaining exceeds filled")
-                # OPEN positions' exposure comes from lots only; positions.gross_committed is not added.
                 total += remaining * gross_buy / filled
+                if reservation_status == ReservationStatus.SUBMITTED.value:
+                    unfilled = reserved - gross_buy
+                    if unfilled < ZERO:
+                        raise CapitalDenied("confirmed fill exceeds authorized gross")
+                    total += unfilled
             if not total.is_finite() or total < ZERO:
                 raise CapitalDenied("cannot reliably calculate outstanding asset exposure")
             return total
@@ -525,6 +572,42 @@ class CapitalGovernor:
                 raise
         return CapitalAuthorization(reservation_id,idempotency_key,position_id,pos["asset_id"],
                                     step.step_id,pool,amount,fee)
+
+    def reserve_scheduled_batch(self, demands: list[dict]) -> dict:
+        """Runtime portfolio-wide gate: priority-ordered, atomic per demand.
+
+        Each accepted demand creates its reservation atomically inside
+        ``reserve_addition``; the in-process lock serializes concurrent batches,
+        while SQLite BEGIN IMMEDIATE serializes across processes. Rejections are
+        durably observable and remain safely retryable.
+        """
+        self._assert_paper()
+        approved: list[dict] = []
+        rejected: list[dict] = []
+        with self._batch_lock:
+            for demand in sorted(demands, key=lambda d: (d.get("priority", 9), str(d.get("demand_id")))):
+                demand_id = str(demand.get("demand_id") or "")
+                try:
+                    auth = self.reserve_addition(
+                        position_id=str(demand["position_id"]),
+                        action_id=str(demand["action_id"]),
+                        gross_notional=demand["gross_notional"],
+                        current_price=demand["current_price"],
+                        idempotency_key=str(demand["idempotency_key"]),
+                        action_type=str(demand["action_type"]),
+                    )
+                    approved.append({"demand_id": demand_id, "authorization_id": auth.authorization_id,
+                                     "pool": auth.pool.value, "gross_notional": str(auth.gross_notional),
+                                     "authorization": auth})
+                except (CapitalDenied, ValueError) as exc:
+                    with self._connect() as conn:
+                        self._event(conn, "CAPITAL_DEMAND_REJECTED", demand_id, {
+                            "asset_id": str(demand.get("asset_id") or ""),
+                            "action_id": str(demand.get("action_id") or ""),
+                            "reason": str(exc)[:300]})
+                    rejected.append({"demand_id": demand_id, "asset_id": str(demand.get("asset_id") or ""),
+                                     "action_id": str(demand.get("action_id") or ""), "reason": str(exc)[:300]})
+        return {"approved": approved, "rejected": rejected}
 
     def consume_authorization(
         self, authorization_id: str, *, idempotency_key: str, connector: str
@@ -928,7 +1011,11 @@ class CapitalGovernor:
         actual_quantity: Decimal,
         average_price: Decimal,
         order_id: str | None = None,
+        trade_id: str | None = None,
+        fills: list[dict] | None = None,
+        final: bool | None = None,
     ) -> None:
+        """Apply cumulative connector-confirmed fill evidence idempotently."""
         self._assert_paper()
         actual=self._positive(actual_gross_notional,"actual_gross_notional")
         quantity=self._positive(actual_quantity,"actual_quantity")
@@ -937,6 +1024,26 @@ class CapitalGovernor:
             raise ValueError("actual_fee must be a finite non-negative Decimal")
         if abs(quantity*price-actual) > max(Decimal("0.00000001"),actual*Decimal("0.00000001")):
             raise CapitalDenied("fill quantity and average price do not reconcile to gross notional")
+        evidence = []
+        if final is None:
+            final = fills is None
+        if fills is not None:
+            for item in fills:
+                if not isinstance(item, dict) or not str(item.get("trade_id") or ""):
+                    raise CapitalDenied("confirmed fill requires a unique trade_id")
+                amount=self._positive(Decimal(str(item.get("amount") or 0)),"fill amount")
+                fill_price=self._positive(Decimal(str(item.get("price") or 0)),"fill price")
+                fee=Decimal(str(item.get("fee_quote") or 0))
+                if not fee.is_finite() or fee < ZERO:
+                    raise CapitalDenied("fill fee must be finite and non-negative")
+                gross=amount*fill_price
+                if abs(gross-Decimal(str(item.get("gross_notional") or gross))) > max(Decimal("0.00000001"),gross*Decimal("0.00000001")):
+                    raise CapitalDenied("fill gross does not match amount times price")
+                evidence.append({"trade_id":str(item["trade_id"]),"amount":amount,
+                                 "price":fill_price,"fee":fee,"gross":gross})
+        else:
+            tid = str(trade_id or f"aggregate:{order_id or ''}:{actual}:{actual_fee}:{quantity}")
+            evidence=[{"trade_id":tid,"amount":quantity,"price":price,"fee":actual_fee,"gross":actual}]
         now=time.time()
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -944,49 +1051,116 @@ class CapitalGovernor:
                 row=conn.execute("SELECT * FROM reservations WHERE reservation_id=?",(authorization_id,)).fetchone()
                 if row is None:
                     raise CapitalDenied("unknown CapitalGovernor authorization")
-                if row["status"] == ReservationStatus.SETTLED.value:
-                    if order_id is not None and row["order_id"] != order_id:
-                        raise CapitalDenied("settled authorization is bound to a different Hummingbot order")
-                    return
-                if row["status"] != ReservationStatus.SUBMITTED.value:
-                    raise CapitalDenied("only a submitted authorization can be settled")
-                if not row["order_id"]:
-                    raise CapitalDenied("Hummingbot order ID must be persisted before fill settlement")
                 if order_id is not None and row["order_id"] != order_id:
                     raise CapitalDenied("Hummingbot order ID does not match the persisted authorization")
-                reserved_gross=Decimal(row["gross_notional"])
-                fee_reserve=Decimal(row["fee_reserve"])
-                if actual > reserved_gross or actual_fee > fee_reserve:
-                    raise CapitalDenied(
-                        "actual fill or fee exceeds authorized reserve "
-                        f"(gross actual={actual}, gross authorized={reserved_gross}, "
-                        f"fee actual={actual_fee}, fee authorized={fee_reserve})"
-                    )
+                if row["status"] not in {ReservationStatus.SUBMITTED.value, ReservationStatus.SETTLED.value}:
+                    raise CapitalDenied("only a submitted or partially settled authorization can receive fill evidence")
+                if not row["order_id"]:
+                    raise CapitalDenied("Hummingbot order ID must be persisted before fill settlement")
+                seen={str(r["trade_id"]) for r in conn.execute(
+                    "SELECT trade_id FROM fill_evidence WHERE authorization_id=?",(authorization_id,))}
+                new_evidence=[item for item in evidence if item["trade_id"] not in seen]
+                if not new_evidence:
+                    if final and row["status"] == ReservationStatus.SUBMITTED.value:
+                        prior=conn.execute(
+                            "SELECT COALESCE(SUM(gross_notional),0),COALESCE(SUM(fee_quote),0),COALESCE(SUM(quantity),0) "
+                            "FROM fill_evidence WHERE authorization_id=?",(authorization_id,)).fetchone()
+                        prior_gross=self._nonnegative_decimal(prior[0],"prior gross")
+                        prior_fee=self._nonnegative_decimal(prior[1],"prior fee")
+                        prior_qty=self._nonnegative_decimal(prior[2],"prior quantity")
+                        reserved_gross=self._nonnegative_decimal(row["gross_notional"],"gross_notional")
+                        fee_reserve=self._nonnegative_decimal(row["fee_reserve"],"fee_reserve")
+                        unfilled_gross=reserved_gross-prior_gross
+                        unfilled_fee=fee_reserve-prior_fee
+                        if unfilled_gross < ZERO or unfilled_fee < ZERO:
+                            raise CapitalDenied("cumulative fill exceeds authorized reserve")
+                        pool=CapitalPool(row["pool_id"])
+                        # The full reservation was already released from `reserved`
+                        # when the first fill was recorded; do not subtract again.
+                        conn.execute("UPDATE reservations SET status=?,updated_at=? WHERE reservation_id=?",
+                                     (ReservationStatus.SETTLED.value,now,authorization_id))
+                        self._event(conn,"FILL_SETTLED",authorization_id,{
+                            "actual_gross_notional":str(prior_gross),"actual_fee":str(prior_fee),
+                            "actual_quantity":str(prior_qty),"pool":pool.value,"cumulative":True,
+                            "final_without_new_evidence":True})
+                        conn.commit()
+                    return
+                new_gross=sum((item["gross"] for item in new_evidence),ZERO)
+                new_fee=sum((item["fee"] for item in new_evidence),ZERO)
+                new_qty=sum((item["amount"] for item in new_evidence),ZERO)
+                prior=conn.execute(
+                    "SELECT COALESCE(SUM(gross_notional),0),COALESCE(SUM(fee_quote),0),COALESCE(SUM(quantity),0) "
+                    "FROM fill_evidence WHERE authorization_id=?",(authorization_id,)).fetchone()
+                prior_gross=self._nonnegative_decimal(prior[0],"prior gross")
+                prior_fee=self._nonnegative_decimal(prior[1],"prior fee")
+                prior_qty=self._nonnegative_decimal(prior[2],"prior quantity")
+                cumulative_gross=prior_gross+new_gross
+                cumulative_fee=prior_fee+new_fee
+                cumulative_qty=prior_qty+new_qty
+                reserved_gross=self._nonnegative_decimal(row["gross_notional"],"gross_notional")
+                fee_reserve=self._nonnegative_decimal(row["fee_reserve"],"fee_reserve")
+                if cumulative_gross>reserved_gross or cumulative_fee>fee_reserve:
+                    raise CapitalDenied("cumulative fill exceeds authorized gross or fee reserve")
+                first = prior_gross == ZERO and prior_fee == ZERO and prior_qty == ZERO
                 pool=CapitalPool(row["pool_id"])
                 poolrow=conn.execute("SELECT reserved,spent FROM pools WHERE pool_id=?",(pool.value,)).fetchone()
-                new_reserved=Decimal(poolrow["reserved"])-reserved_gross-fee_reserve
-                new_spent=Decimal(poolrow["spent"])+actual+actual_fee
-                conn.execute("UPDATE pools SET reserved=?,spent=? WHERE pool_id=?",(str(new_reserved),str(new_spent),pool.value))
-                position=conn.execute("SELECT gross_committed FROM positions WHERE position_id=?",(row["position_id"],)).fetchone()
-                adjusted=Decimal(position["gross_committed"])-reserved_gross+actual
-                conn.execute("UPDATE positions SET gross_committed=?,status=CASE WHEN ?='INITIAL' THEN 'OPEN' ELSE status END,updated_at=? WHERE position_id=?",(str(adjusted),row["action_id"],now,row["position_id"]))
-                lot=conn.execute("SELECT lot_id FROM position_lots WHERE reservation_id=?",(authorization_id,)).fetchone()
+                new_reserved=Decimal(poolrow["reserved"])
+                if first:
+                    new_reserved-=reserved_gross+fee_reserve
+                if final:
+                    unfilled_gross = reserved_gross - cumulative_gross
+                    unfilled_fee = fee_reserve - cumulative_fee
+                    if unfilled_gross < ZERO or unfilled_fee < ZERO:
+                        raise CapitalDenied("cumulative fill exceeds authorized reserve")
+                    # The unused reservation is released by the first-settlement
+                    # decrement above; it is never re-added to `reserved`.
+                new_spent=Decimal(poolrow["spent"])+new_gross+new_fee
+                if new_reserved < ZERO:
+                    raise CapitalDenied("pool reservation accounting inconsistency")
+                conn.execute("UPDATE pools SET reserved=?,spent=? WHERE pool_id=?",
+                             (str(new_reserved),str(new_spent),pool.value))
+                position=conn.execute("SELECT gross_committed FROM positions WHERE position_id=?",
+                                      (row["position_id"],)).fetchone()
+                committed=Decimal(position["gross_committed"])
+                committed = committed - reserved_gross + cumulative_gross if first else committed + new_gross
+                conn.execute("UPDATE positions SET gross_committed=?,status=CASE WHEN ?='INITIAL' THEN 'OPEN' ELSE status END,updated_at=? WHERE position_id=?",
+                             (str(committed),row["action_id"],now,row["position_id"]))
+                lot=conn.execute("SELECT * FROM position_lots WHERE reservation_id=?",(authorization_id,)).fetchone()
                 if lot is None:
                     raise CapitalDenied("independent position lot is missing for this reservation")
-                lot_status="FILLED" if row["action_id"].startswith("VCAP_") else "ACTIVE"
+                lot_gross=Decimal(lot["gross_buy_notional"])+new_gross
+                lot_fee=Decimal(lot["buy_fee_quote"])+new_fee
+                lot_qty=Decimal(lot["filled_quantity"])+new_qty
+                basis=lot_gross+lot_fee
+                lot_status = "FILLED" if str(row["action_id"]).startswith("VCAP_") else "ACTIVE"
                 conn.execute(
                     """UPDATE position_lots SET status=?,gross_buy_notional=?,buy_fee_quote=?,
                     filled_quantity=?,remaining_quantity=?,remaining_cost_basis_quote=?,updated_at=?
                     WHERE reservation_id=?""",
-                    (lot_status,str(actual),str(actual_fee),str(quantity),str(quantity),str(actual+actual_fee),now,authorization_id),
-                )
+                    (lot_status,str(lot_gross),str(lot_fee),str(lot_qty),str(lot_qty),str(basis),now,authorization_id))
+                complete = bool(final) or cumulative_gross >= reserved_gross - max(Decimal("0.00000001"),reserved_gross*Decimal("0.00000001"))
+                status = ReservationStatus.SETTLED.value if complete else ReservationStatus.SUBMITTED.value
                 conn.execute(
                     "UPDATE reservations SET status=?,actual_gross=?,actual_fee=?,updated_at=? WHERE reservation_id=?",
-                    (ReservationStatus.SETTLED.value,str(actual),str(actual_fee),now,authorization_id),
-                )
-                conn.execute("UPDATE vcap_shards SET status='FILLED',updated_at=? WHERE reservation_id=?",(now,authorization_id))
-                conn.execute("UPDATE position_steps SET status='FILLED',updated_at=? WHERE reservation_id=?",(now,authorization_id))
-                self._event(conn,"FILL_SETTLED",authorization_id,{"actual_gross_notional":str(actual),"actual_fee":str(actual_fee),"actual_quantity":str(quantity),"average_price":str(price),"pool":pool.value})
+                    (status,str(cumulative_gross),str(cumulative_fee),now,authorization_id))
+                for item in new_evidence:
+                    conn.execute(
+                        """INSERT INTO fill_evidence(evidence_id,authorization_id,trade_id,quantity,price,
+                        fee_quote,gross_notional,recorded_at) VALUES(?,?,?,?,?,?,?,?)""",
+                        (str(uuid.uuid4()),authorization_id,item["trade_id"],str(item["amount"]),
+                         str(item["price"]),str(item["fee"]),str(item["gross"]),now))
+                    self._event(conn,"FILL_EVIDENCE_RECORDED",authorization_id,{
+                        "trade_id":item["trade_id"],"gross_notional":str(item["gross"]),
+                        "fee_quote":str(item["fee"]),"quantity":str(item["amount"])})
+                if complete:
+                    conn.execute("UPDATE vcap_shards SET status='FILLED',updated_at=? WHERE reservation_id=?",
+                                 (now,authorization_id))
+                    conn.execute("UPDATE position_steps SET status='FILLED',updated_at=? WHERE reservation_id=?",
+                                 (now,authorization_id))
+                    self._event(conn,"FILL_SETTLED",authorization_id,{
+                        "actual_gross_notional":str(cumulative_gross),"actual_fee":str(cumulative_fee),
+                        "actual_quantity":str(cumulative_qty),"average_price":str(cumulative_gross/cumulative_qty),
+                        "pool":pool.value,"cumulative":True})
                 conn.commit()
             except Exception:
                 conn.rollback()
@@ -1036,6 +1210,11 @@ class CapitalGovernor:
                     raise CapitalDenied("reservation is not releasable")
                 if row["status"] == ReservationStatus.SUBMITTED.value and not confirmed_no_fill:
                     raise CapitalDenied("submitted order must be confirmed unfilled/cancelled before release")
+                evidence = conn.execute(
+                    "SELECT 1 FROM fill_evidence WHERE authorization_id=? LIMIT 1",
+                    (authorization_id,)).fetchone()
+                if evidence is not None:
+                    raise CapitalDenied("partially filled authorization cannot be released; reconcile confirmed fills")
                 pool=CapitalPool(row["pool_id"])
                 poolrow=conn.execute("SELECT reserved FROM pools WHERE pool_id=?",(pool.value,)).fetchone()
                 reserved=Decimal(row["gross_notional"])+Decimal(row["fee_reserve"])
