@@ -313,7 +313,7 @@ class PortfolioSupervisor:
                     })
                     proposals.append((position, candidate, decision, demand_id))
                 if demands:
-                    allocation = self.governor.reserve_scheduled_batch(demands)
+                    allocation = self.governor.allocate(demands)
                     approved = {item["demand_id"]: item for item in allocation["approved"]}
                     for position, candidate, decision, demand_id in proposals:
                         if demand_id not in approved:
@@ -407,7 +407,7 @@ class PortfolioSupervisor:
         skipped_existing = 0
         skipped_limits = exit_skipped
 
-        if hasattr(self.governor, "reserve_initial_scheduled_batch"):
+        if hasattr(self.governor, "allocate"):
             demands=[]; selected=[]
             for recommendation in recommendations:
                 candidate=candidate_by_pair.get(recommendation.trading_pair)
@@ -427,7 +427,7 @@ class PortfolioSupervisor:
                 selected.append((candidate,key))
                 admission_slots_used += 1
             if demands:
-                allocation=self.governor.reserve_initial_scheduled_batch(demands)
+                allocation=self.governor.allocate(demands)
                 approved={item["demand_id"]:item for item in allocation["approved"]}
                 skipped_limits+=len(allocation["rejected"])
                 submitted=set()

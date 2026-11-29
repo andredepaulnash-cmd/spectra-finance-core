@@ -234,6 +234,7 @@ class CapitalGovernor:
                     fee_quote TEXT NOT NULL,
                     gross_notional TEXT NOT NULL,
                     recorded_at REAL NOT NULL,
+                    sequence INTEGER NOT NULL DEFAULT 0,
                     UNIQUE(authorization_id, trade_id)
                 );
                 CREATE INDEX IF NOT EXISTS idx_fill_evidence_authorization
@@ -247,6 +248,7 @@ class CapitalGovernor:
                     fee_quote TEXT NOT NULL,
                     gross_notional TEXT NOT NULL,
                     recorded_at REAL NOT NULL,
+                    sequence INTEGER NOT NULL DEFAULT 0,
                     UNIQUE(authorization_id, trade_id)
                 );
                 """
@@ -281,6 +283,10 @@ class CapitalGovernor:
                 conn.execute("ALTER TABLE reservations ADD COLUMN strategy_origin TEXT NOT NULL DEFAULT 'TOP_GAINER'")
             if "unfilled_released" not in reservation_columns:
                 conn.execute("ALTER TABLE reservations ADD COLUMN unfilled_released INTEGER NOT NULL DEFAULT 0")
+            if "release_evidence_ids" not in reservation_columns:
+                conn.execute("ALTER TABLE reservations ADD COLUMN release_evidence_ids TEXT NOT NULL DEFAULT '[]'")
+            if "confirmed_cancelled_quantity" not in reservation_columns:
+                conn.execute("ALTER TABLE reservations ADD COLUMN confirmed_cancelled_quantity TEXT NOT NULL DEFAULT '0'")
             conn.execute(
                 "INSERT OR IGNORE INTO pools(pool_id,budget,reserved,spent,recovered) VALUES(?,?,?,?,?)",
                 (CapitalPool.INITIAL.value, str(INITIAL_ENTRY_BUDGET), "0", "0", "0"),
@@ -465,28 +471,93 @@ class CapitalGovernor:
     def reserve_initial_scheduled_batch(self, demands: list[dict]) -> dict:
         """Atomic portfolio-wide allocation for new initial positions."""
         self._assert_paper()
-        approved=[]; rejected=[]
-        with self._batch_lock:
-            with self._connect() as conn:
-                conn.execute("BEGIN IMMEDIATE")
-                for demand in sorted(demands,key=lambda d:(d.get("priority",9),str(d.get("demand_id")))):
-                    demand_id=str(demand.get("demand_id") or "")
-                    try:
-                        auth=self._reserve_initial_in_tx(conn,
-                            position_id=str(demand["position_id"]),asset_id=str(demand["asset_id"]),
-                            price=self._positive(demand["reference_price"],"reference_price"),
-                            idempotency_key=str(demand["idempotency_key"]),
-                            strategy_origin=str(demand.get("strategy_origin","TOP_GAINER")))
-                        approved.append({"demand_id":demand_id,"authorization_id":auth.authorization_id,
-                                         "asset_id":auth.asset_id,"authorization":auth})
-                    except (CapitalDenied,ValueError) as exc:
-                        self._event(conn,"CAPITAL_DEMAND_REJECTED",demand_id,{
-                            "asset_id":str(demand.get("asset_id") or ""),
-                            "action_id":"INITIAL","reason":str(exc)[:300]})
-                        rejected.append({"demand_id":demand_id,"asset_id":str(demand.get("asset_id") or ""),
-                                         "reason":str(exc)[:300]})
-                conn.commit()
-        return {"approved":approved,"rejected":rejected}
+        return self.allocate(demands)
+
+    def _reserve_addition_in_tx(self, conn: sqlite3.Connection, *, position_id: str,
+                                 action_id: str, gross_notional: Decimal, current_price: Decimal,
+                                 idempotency_key: str, action_type: str,
+                                 step, pool: CapitalPool, amount: Decimal, price: Decimal,
+                                 policy: RecoveryPolicy) -> CapitalAuthorization:
+        fee = amount * BUY_FEE_RATE
+        now = time.time()
+        reservation_id = str(uuid.uuid4())
+        if conn.execute("SELECT 1 FROM reservations WHERE idempotency_key=?", (idempotency_key,)).fetchone():
+            raise CapitalDenied("duplicate recovery idempotency key")
+        pos = conn.execute("SELECT * FROM positions WHERE position_id=?", (position_id,)).fetchone()
+        if pos is None or pos["status"] != "OPEN":
+            raise CapitalDenied("recovery requires an open position")
+        if pos["manual_review_required"]:
+            raise CapitalDenied("manual-review position cannot receive recovery capital")
+        dd = drawdown(Decimal(pos["reference_price"]), price)
+        if dd <= policy.outer_boundary:
+            raise CapitalDenied("outer boundary reached; no automatic recovery")
+        if dd > step.threshold:
+            raise CapitalDenied("drawdown has not reached the approved recovery threshold")
+        completed = {row["step_id"] for row in conn.execute(
+            "SELECT step_id FROM position_steps WHERE position_id=? AND status IN ('FILLED','ACTIVE','RESOLVED','RECYCLED')",
+            (position_id,))}
+        approved_sequence = [item.step_id for item in policy.steps]
+        for earlier in approved_sequence[:approved_sequence.index(step.step_id)]:
+            if earlier not in completed:
+                raise CapitalDenied("earlier recovery step is not completed")
+        if step.step_id in completed:
+            raise CapitalDenied("recovery step already completed")
+        next_eligible = next(
+            (item.step_id for item in policy.steps
+             if item.step_id not in completed and dd <= item.threshold), None)
+        if next_eligible != step.step_id:
+            raise CapitalDenied("drawdown does not select this recovery step")
+        if step.stage != "DCA":
+            occupied = conn.execute(
+                "SELECT COUNT(*) AS n FROM vcap_shards WHERE asset_id=? AND status IN ('RESERVED','SUBMITTED','FILLED','ACTIVE')",
+                (pos["asset_id"],)).fetchone()["n"]
+            if occupied >= policy.max_active_shards:
+                raise CapitalDenied("per-asset active shard limit reached")
+        ceiling = Decimal(combined_exposure_ceiling(policy)["operative_ceiling"])
+        committed = self._asset_outstanding_gross(conn, pos["asset_id"])
+        if committed + amount > ceiling:
+            raise CapitalDenied("per-asset combined exposure ceiling exceeded")
+        if self._available_pool(conn, pool) < amount + fee:
+            raise CapitalDenied(f"{pool.value} pool has insufficient available capital")
+        conn.execute(
+            """INSERT INTO reservations
+            (reservation_id,idempotency_key,position_id,asset_id,strategy_origin,action_id,pool_id,
+             gross_notional,fee_reserve,status,expires_at,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (reservation_id,idempotency_key,position_id,pos["asset_id"],pos["strategy_origin"],
+             step.step_id,pool.value,str(amount),str(fee),
+             ReservationStatus.RESERVED.value,now+self.reservation_ttl_seconds,now,now),
+        )
+        lot_id=f"{position_id}:{step.step_id}"
+        conn.execute(
+            """INSERT INTO position_lots
+            (lot_id,position_id,asset_id,action_id,pool_id,reservation_id,status,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?)""",
+            (lot_id,position_id,pos["asset_id"],step.step_id,pool.value,
+             reservation_id,"RESERVED",now,now),
+        )
+        conn.execute(
+            """INSERT INTO position_steps(position_id,step_id,action_type,status,reservation_id,drawdown,updated_at)
+            VALUES(?,?,?,?,?,?,?)""",
+            (position_id,step.step_id,step.stage,"RESERVED",reservation_id,str(dd),now),
+        )
+        if step.stage != "DCA":
+            conn.execute(
+                """INSERT INTO vcap_shards(shard_id,position_id,asset_id,step_id,status,reservation_id,created_at,updated_at)
+                VALUES(?,?,?,?,?,?,?,?)""",
+                (lot_id,position_id,pos["asset_id"],step.step_id,
+                 ShardStatus.RESERVED.value,reservation_id,now,now),
+            )
+        conn.execute(
+            "UPDATE pools SET reserved=? WHERE pool_id=?",
+            (str(Decimal(conn.execute("SELECT reserved FROM pools WHERE pool_id=?", (CapitalPool.RECOVERY.value,)).fetchone()["reserved"]) + amount + fee),
+             pool.value),
+        )
+        self._event(conn,"RECOVERY_RESERVED",reservation_id,{
+            "asset_id":pos["asset_id"],"step_id":step.step_id,"stage":step.stage,
+            "gross_notional":str(amount),"fee_reserve":str(fee),"drawdown":str(dd)})
+        return CapitalAuthorization(reservation_id,idempotency_key,position_id,pos["asset_id"],
+                                step.step_id,pool,amount,fee)
 
     def reserve_addition(
         self,
@@ -499,149 +570,114 @@ class CapitalGovernor:
         action_type: str,
         shard_id: str | None = None,
     ) -> CapitalAuthorization:
-        """Authorize an approved recovery step from the separate RECOVERY pool."""
+        """Authorize an approved recovery step from its policy-defined pool."""
         self._assert_paper()
         from .shutdown import is_shutdown_requested
         if is_shutdown_requested():
             raise CapitalDenied("shutdown requested; capital reservation blocked")
-        policy = self.recovery_policy
-        step = next((item for item in policy.steps if item.step_id == action_id), None) if policy else None
+        policy=self.recovery_policy
+        step=next((item for item in policy.steps if item.step_id==action_id),None) if policy else None
         if policy is None or not policy.enabled or step is None or not policy.ready_for(step.stage):
-            raise CapitalDenied(
-                "recovery policy is not active with approved amounts for this strategy; no addition authorized"
-            )
-        if action_type != step.stage:
+            raise CapitalDenied("recovery policy is not active with approved amounts for this strategy")
+        if action_type!=step.stage:
             raise CapitalDenied("recovery action type does not match the approved step")
-        pool = CapitalPool(pool_for_stage(step.stage))
-        amount = self._positive(gross_notional, "gross_notional")
-        if amount != step.gross_notional:
+        pool=CapitalPool(pool_for_stage(step.stage))
+        amount=self._positive(gross_notional,"gross_notional")
+        if amount!=step.gross_notional:
             raise CapitalDenied("recovery amount differs from the approved step")
-        price = self._positive(current_price, "current_price")
-        if not all((position_id, action_id, idempotency_key)):
+        price=self._positive(current_price,"current_price")
+        if not all((position_id,action_id,idempotency_key)):
             raise ValueError("position_id, action_id and idempotency_key are required")
-        fee = amount * BUY_FEE_RATE
-        now = time.time()
-        reservation_id = str(uuid.uuid4())
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
-                if conn.execute("SELECT 1 FROM reservations WHERE idempotency_key=?", (idempotency_key,)).fetchone():
-                    raise CapitalDenied("duplicate recovery idempotency key")
-                pos = conn.execute("SELECT * FROM positions WHERE position_id=?", (position_id,)).fetchone()
-                if pos is None or pos["status"] != "OPEN":
-                    raise CapitalDenied("recovery requires an open position")
-                if pos["manual_review_required"]:
-                    raise CapitalDenied("manual-review position cannot receive recovery capital")
-                dd = drawdown(Decimal(pos["reference_price"]), price)
-                if dd <= policy.outer_boundary:
-                    raise CapitalDenied("outer boundary reached; no automatic recovery")
-                if dd > step.threshold:
-                    raise CapitalDenied("drawdown has not reached the approved recovery threshold")
-                completed = {row["step_id"] for row in conn.execute(
-                    "SELECT step_id FROM position_steps WHERE position_id=? AND status IN ('FILLED','ACTIVE','RESOLVED','RECYCLED')",
-                    (position_id,))}
-                approved_sequence = [item.step_id for item in policy.steps]
-                for earlier in approved_sequence[:approved_sequence.index(step.step_id)]:
-                    if earlier not in completed:
-                        raise CapitalDenied("earlier recovery step is not completed")
-                if step.step_id in completed:
-                    raise CapitalDenied("recovery step already completed")
-                next_eligible = next(
-                    (item.step_id for item in policy.steps
-                     if item.step_id not in completed and dd <= item.threshold), None)
-                if next_eligible != step.step_id:
-                    raise CapitalDenied("drawdown does not select this recovery step")
-                if step.stage != "DCA":
-                    occupied = conn.execute(
-                        "SELECT COUNT(*) AS n FROM vcap_shards WHERE asset_id=? AND status IN ('RESERVED','SUBMITTED','FILLED','ACTIVE')",
-                        (pos["asset_id"],)).fetchone()["n"]
-                    if occupied >= policy.max_active_shards:
-                        raise CapitalDenied("per-asset active shard limit reached")
-                ceiling = Decimal(combined_exposure_ceiling(policy)["operative_ceiling"])
-                committed = self._asset_outstanding_gross(conn, pos["asset_id"])
-                if committed + amount > ceiling:
-                    raise CapitalDenied("per-asset combined exposure ceiling exceeded")
-                if self._available_pool(conn, pool) < amount + fee:
-                    raise CapitalDenied(f"{pool.value} pool has insufficient available capital")
-                conn.execute(
-                    """INSERT INTO reservations
-                    (reservation_id,idempotency_key,position_id,asset_id,strategy_origin,action_id,pool_id,
-                     gross_notional,fee_reserve,status,expires_at,created_at,updated_at)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (reservation_id,idempotency_key,position_id,pos["asset_id"],pos["strategy_origin"],
-                     step.step_id,pool.value,str(amount),str(fee),
-                     ReservationStatus.RESERVED.value,now+self.reservation_ttl_seconds,now,now),
-                )
-                lot_id=f"{position_id}:{step.step_id}"
-                conn.execute(
-                    """INSERT INTO position_lots
-                    (lot_id,position_id,asset_id,action_id,pool_id,reservation_id,status,created_at,updated_at)
-                    VALUES(?,?,?,?,?,?,?,?,?)""",
-                    (lot_id,position_id,pos["asset_id"],step.step_id,pool.value,
-                     reservation_id,"RESERVED",now,now),
-                )
-                conn.execute(
-                    """INSERT INTO position_steps(position_id,step_id,action_type,status,reservation_id,drawdown,updated_at)
-                    VALUES(?,?,?,?,?,?,?)""",
-                    (position_id,step.step_id,step.stage,"RESERVED",reservation_id,str(dd),now),
-                )
-                if step.stage != "DCA":
-                    conn.execute(
-                        """INSERT INTO vcap_shards(shard_id,position_id,asset_id,step_id,status,reservation_id,created_at,updated_at)
-                        VALUES(?,?,?,?,?,?,?,?)""",
-                        (shard_id or lot_id,position_id,pos["asset_id"],step.step_id,
-                         ShardStatus.RESERVED.value,reservation_id,now,now),
-                    )
-                conn.execute(
-                    "UPDATE pools SET reserved=? WHERE pool_id=?",
-                    (str(Decimal(conn.execute("SELECT reserved FROM pools WHERE pool_id=?", (CapitalPool.RECOVERY.value,)).fetchone()["reserved"]) + amount + fee),
-                     pool.value),
-                )
-                self._event(conn,"RECOVERY_RESERVED",reservation_id,{
-                    "asset_id":pos["asset_id"],"step_id":step.step_id,"stage":step.stage,
-                    "gross_notional":str(amount),"fee_reserve":str(fee),"drawdown":str(dd)})
+                auth=self._reserve_addition_in_tx(conn,position_id=position_id,action_id=action_id,
+                    gross_notional=amount,current_price=price,idempotency_key=idempotency_key,
+                    action_type=action_type,step=step,pool=pool,amount=amount,price=price,policy=policy)
                 conn.commit()
+                return auth
             except Exception:
                 conn.rollback()
                 raise
-        return CapitalAuthorization(reservation_id,idempotency_key,position_id,pos["asset_id"],
-                                    step.step_id,pool,amount,fee)
 
-    def reserve_scheduled_batch(self, demands: list[dict]) -> dict:
-        """Runtime portfolio-wide gate: priority-ordered, atomic per demand.
+    def _addition_context(self, *, action_id: str, action_type: str,
+                          gross_notional: Decimal, current_price: Decimal):
+        from .shutdown import is_shutdown_requested
+        if is_shutdown_requested():
+            raise CapitalDenied("shutdown requested; capital reservation blocked")
+        policy=self.recovery_policy
+        step=next((item for item in policy.steps if item.step_id==action_id),None) if policy else None
+        if policy is None or not policy.enabled or step is None or not policy.ready_for(step.stage):
+            raise CapitalDenied("recovery policy is not active with approved amounts for this strategy")
+        if action_type!=step.stage:
+            raise CapitalDenied("recovery action type does not match the approved step")
+        pool=CapitalPool(pool_for_stage(step.stage))
+        amount=self._positive(gross_notional,"gross_notional")
+        if amount!=step.gross_notional:
+            raise CapitalDenied("recovery amount differs from the approved step")
+        price=self._positive(current_price,"current_price")
+        return step,pool,amount,price,policy
 
-        Each accepted demand creates its reservation atomically inside
-        ``reserve_addition``; the in-process lock serializes concurrent batches,
-        while SQLite BEGIN IMMEDIATE serializes across processes. Rejections are
-        durably observable and remain safely retryable.
+    def allocate(self, demands: list[dict]) -> dict:
+        """Unified durable portfolio allocation across all demand types.
+
+        One BEGIN IMMEDIATE transaction reads pool and exposure state, evaluates
+        the complete priority-ordered batch, and creates every approved
+        reservation. Rejections are recorded in the same transaction. No external
+        execution is performed here; the transaction ends before Hummingbot is
+        contacted.
         """
         self._assert_paper()
-        approved: list[dict] = []
-        rejected: list[dict] = []
+        approved=[]; rejected=[]
         with self._batch_lock:
-            for demand in sorted(demands, key=lambda d: (d.get("priority", 9), str(d.get("demand_id")))):
-                demand_id = str(demand.get("demand_id") or "")
-                try:
-                    auth = self.reserve_addition(
-                        position_id=str(demand["position_id"]),
-                        action_id=str(demand["action_id"]),
-                        gross_notional=demand["gross_notional"],
-                        current_price=demand["current_price"],
-                        idempotency_key=str(demand["idempotency_key"]),
-                        action_type=str(demand["action_type"]),
-                    )
-                    approved.append({"demand_id": demand_id, "authorization_id": auth.authorization_id,
-                                     "pool": auth.pool.value, "gross_notional": str(auth.gross_notional),
-                                     "authorization": auth})
-                except (CapitalDenied, ValueError) as exc:
-                    with self._connect() as conn:
-                        self._event(conn, "CAPITAL_DEMAND_REJECTED", demand_id, {
-                            "asset_id": str(demand.get("asset_id") or ""),
-                            "action_id": str(demand.get("action_id") or ""),
-                            "reason": str(exc)[:300]})
-                    rejected.append({"demand_id": demand_id, "asset_id": str(demand.get("asset_id") or ""),
-                                     "action_id": str(demand.get("action_id") or ""), "reason": str(exc)[:300]})
-        return {"approved": approved, "rejected": rejected}
+            with self._connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                for demand in sorted(demands,key=lambda d:(d.get("priority",9),str(d.get("demand_id")))):
+                    demand_id=str(demand.get("demand_id") or "")
+                    initial=bool(demand.get("reference_price") is not None and not demand.get("action_id"))
+                    try:
+                        if initial:
+                            if not all((demand.get("position_id"),demand.get("asset_id"),
+                                        demand.get("idempotency_key"))):
+                                raise ValueError("initial demand is incomplete")
+                            auth=self._reserve_initial_in_tx(conn,
+                                position_id=str(demand["position_id"]),
+                                asset_id=str(demand["asset_id"]),
+                                price=self._positive(demand["reference_price"],"reference_price"),
+                                idempotency_key=str(demand["idempotency_key"]),
+                                strategy_origin=str(demand.get("strategy_origin","TOP_GAINER")))
+                        else:
+                            step,pool,amount,price,policy=self._addition_context(
+                                action_id=str(demand["action_id"]),
+                                action_type=str(demand["action_type"]),
+                                gross_notional=demand["gross_notional"],
+                                current_price=demand["current_price"])
+                            auth=self._reserve_addition_in_tx(conn,
+                                position_id=str(demand["position_id"]),
+                                action_id=str(demand["action_id"]),
+                                gross_notional=amount,current_price=price,
+                                idempotency_key=str(demand["idempotency_key"]),
+                                action_type=str(demand["action_type"]),
+                                step=step,pool=pool,amount=amount,price=price,policy=policy)
+                        approved.append({"demand_id":demand_id,"authorization_id":auth.authorization_id,
+                                         "asset_id":auth.asset_id,"pool":auth.pool.value,
+                                         "authorization":auth})
+                    except (CapitalDenied,ValueError) as exc:
+                        self._event(conn,"CAPITAL_DEMAND_REJECTED",demand_id,{
+                            "asset_id":str(demand.get("asset_id") or ""),
+                            "action_id":str(demand.get("action_id") or "INITIAL"),
+                            "reason":str(exc)[:300]})
+                        rejected.append({"demand_id":demand_id,
+                                         "asset_id":str(demand.get("asset_id") or ""),
+                                         "action_id":str(demand.get("action_id") or "INITIAL"),
+                                         "reason":str(exc)[:300]})
+                conn.commit()
+        return {"approved":approved,"rejected":rejected}
+
+    def reserve_scheduled_batch(self, demands: list[dict]) -> dict:
+        """Deprecated compatibility gate; all callers use :meth:`allocate`."""
+        self._assert_paper()
+        return self.allocate(demands)
 
     def consume_authorization(
         self, authorization_id: str, *, idempotency_key: str, connector: str
@@ -961,7 +997,8 @@ class CapitalGovernor:
                 if abs(gross-Decimal(str(item.get("gross_notional") or gross))) > max(Decimal("0.00000001"),gross*Decimal("0.00000001")):
                     raise CapitalDenied("sell fill gross does not match amount times price")
                 evidence.append({"trade_id":str(item["trade_id"]),"amount":amount,
-                                 "price":fill_price,"fee":fee,"gross":gross})
+                                 "price":fill_price,"fee":fee,"gross":gross,
+                                 "sequence":item.get("sequence") or 0})
         else:
             tid=str(trade_id or f"aggregate-exit:{order_id or ''}:{qty}:{price}:{actual_fee}")
             evidence=[{"trade_id":tid,"amount":qty,"price":price,"fee":actual_fee,"gross":qty*price}]
@@ -1291,7 +1328,8 @@ class CapitalGovernor:
             raise CapitalDenied("VCAP shard can only be recycled after its fully reconciled exit")
 
     def release_unfilled_reservation(self, authorization_id: str, *, confirmed_no_fill: bool = False,
-                                     confirmed_unfilled_quantity: Decimal | None = None) -> None:
+                                     confirmed_unfilled_quantity: Decimal | None = None,
+                                     cancellation_id: str | None = None) -> None:
         self._assert_paper()
         now=time.time()
         with self._connect() as conn:
@@ -1308,7 +1346,14 @@ class CapitalGovernor:
                 if evidence_rows:
                     if confirmed_unfilled_quantity is None:
                         raise CapitalDenied("partial release requires confirmed unfilled quantity")
-                    if row["unfilled_released"]:
+                    try:
+                        released_ids=json.loads(row["release_evidence_ids"] or "[]")
+                    except (TypeError,ValueError):
+                        released_ids=[]
+                    cancel_id=str(cancellation_id or "")
+                    if row["unfilled_released"] and not cancel_id:
+                        return
+                    if cancel_id and cancel_id in released_ids:
                         return
                     prior_qty=sum((self._nonnegative_decimal(r["quantity"],"confirmed qty") for r in evidence_rows),ZERO)
                     prior_gross=sum((self._nonnegative_decimal(r["gross_notional"],"confirmed gross") for r in evidence_rows),ZERO)
@@ -1324,12 +1369,18 @@ class CapitalGovernor:
                     # The first confirmed partial fill already released the full
                     # reservation from pools.reserved; only narrow the durable
                     # authorization amounts here, never subtract pool funds twice.
+                    prior_cancelled=self._nonnegative_decimal(row["confirmed_cancelled_quantity"],"confirmed cancelled")
+                    if cancel_id:
+                        released_ids.append(cancel_id)
                     conn.execute(
-                        "UPDATE reservations SET gross_notional=?,fee_reserve=?,unfilled_released=1,updated_at=? WHERE reservation_id=?",
-                        (str(prior_gross),str(prior_fee),now,authorization_id))
+                        "UPDATE reservations SET gross_notional=?,fee_reserve=?,unfilled_released=1,"
+                        "release_evidence_ids=?,confirmed_cancelled_quantity=?,updated_at=? WHERE reservation_id=?",
+                        (str(prior_gross),str(prior_fee),json.dumps(released_ids),
+                         str(prior_cancelled+expected_unfilled),now,authorization_id))
                     self._event(conn,"UNFILLED_PORTION_RELEASED",authorization_id,{
-                        "confirmed_quantity":str(prior_qty),"released_gross":str(expected_unfilled),
-                        "released_fee":str(unfilled_fee)})
+                        "cancellation_id":cancel_id,"confirmed_quantity":str(prior_qty),
+                        "released_gross":str(expected_unfilled),"released_fee":str(unfilled_fee),
+                        "cumulative_cancelled_quantity":str(prior_cancelled+expected_unfilled)})
                     conn.commit()
                     return
                 pool=CapitalPool(row["pool_id"])

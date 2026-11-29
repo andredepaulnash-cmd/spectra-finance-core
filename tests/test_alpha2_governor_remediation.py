@@ -129,7 +129,7 @@ def test_partial_fill_cannot_be_released(tmp_path):
     gov = gov_at(tmp_path)
     pid, auth = initial(gov)
     fill(gov, auth, [evidence("p1", Decimal("0.1"), Decimal("100"))])
-    with pytest.raises(CapitalDenied, match="partially filled"):
+    with pytest.raises(CapitalDenied, match="partial release requires confirmed unfilled quantity"):
         gov.release_unfilled_reservation(auth.authorization_id, confirmed_no_fill=True)
 
 
@@ -201,7 +201,7 @@ def test_runtime_batch_scheduler_contention_and_rejections(tmp_path):
 def test_lifecycle_stage_bindings_present():
     supervisor = Path("spectra_alpha2/supervisor.py").read_text()
     execution = Path("spectra_alpha2/execution.py").read_text()
-    assert "reserve_scheduled_batch" in supervisor
+    assert "self.governor.allocate" in supervisor
     assert "execute_authorized" in supervisor
     assert "final=True" in execution
     assert "fill_evidence" in Path("spectra_alpha2/governor.py").read_text()

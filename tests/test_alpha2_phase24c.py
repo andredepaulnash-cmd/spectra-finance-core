@@ -208,8 +208,7 @@ def test_full_lifecycle_accounting(tmp_path):
 def test_lifecycle_paths_are_invoked_in_runtime_source():
     supervisor = Path("spectra_alpha2/supervisor.py").read_text()
     execution = Path("spectra_alpha2/execution.py").read_text()
-    assert "reserve_initial_scheduled_batch" in supervisor
-    assert "reserve_scheduled_batch" in supervisor
+    assert "self.governor.allocate" in supervisor
     assert "execute_authorized" in supervisor
     assert "reconcile_pending" in supervisor
     assert "settle_exit_fill" in execution
