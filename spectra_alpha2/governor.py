@@ -20,7 +20,7 @@ from .policy import (
     SELL_FEE_RATE,
     INITIAL_ENTRY_BUDGET,
     INITIAL_ENTRY_NOTIONAL,
-    MAX_ASSET_GROSS_NOTIONAL,
+    MAX_ASSET_GROSS_NOTIONAL, DUST_QUANTUM,
     MAX_OPEN_POSITIONS,
     VCAP_RECOVERY_POOL,
     gross_sell_notional_for_net_target,
@@ -168,6 +168,7 @@ class CapitalGovernor:
                     gross_sell_proceeds TEXT NOT NULL DEFAULT '0',
                     sell_fee_quote TEXT NOT NULL DEFAULT '0',
                     realized_pnl_quote TEXT NOT NULL DEFAULT '0',
+                    dust_quantity TEXT NOT NULL DEFAULT '0',
                     created_at REAL NOT NULL,
                     updated_at REAL NOT NULL
                 );
@@ -287,6 +288,9 @@ class CapitalGovernor:
                 conn.execute("ALTER TABLE reservations ADD COLUMN release_evidence_ids TEXT NOT NULL DEFAULT '[]'")
             if "confirmed_cancelled_quantity" not in reservation_columns:
                 conn.execute("ALTER TABLE reservations ADD COLUMN confirmed_cancelled_quantity TEXT NOT NULL DEFAULT '0'")
+            lot_columns={row[1] for row in conn.execute("PRAGMA table_info(position_lots)")}
+            if "dust_quantity" not in lot_columns:
+                conn.execute("ALTER TABLE position_lots ADD COLUMN dust_quantity TEXT NOT NULL DEFAULT '0'")
             conn.execute(
                 "INSERT OR IGNORE INTO pools(pool_id,budget,reserved,spent,recovered) VALUES(?,?,?,?,?)",
                 (CapitalPool.INITIAL.value, str(INITIAL_ENTRY_BUDGET), "0", "0", "0"),
@@ -837,8 +841,11 @@ class CapitalGovernor:
             conn.execute("BEGIN IMMEDIATE")
             try:
                 lot=conn.execute("SELECT * FROM position_lots WHERE lot_id=?",(lot_id,)).fetchone()
-                if lot is None or lot["status"] != "ACTIVE":
-                    raise CapitalDenied("only an active lot can receive a take-profit authorization")
+                # Confirmed BUY lots are ACTIVE for ordinary entries and FILLED
+                # for recovery shards; both may hold remaining quantity and must
+                # be exit-eligible. Closed/resolved lots never are.
+                if lot is None or lot["status"] not in {"ACTIVE", "FILLED"}:
+                    raise CapitalDenied("only a confirmed open lot can receive a take-profit authorization")
                 position=conn.execute("SELECT strategy_origin FROM positions WHERE position_id=?",(lot["position_id"],)).fetchone()
                 if position is None or position["strategy_origin"] != "TOP_GAINER":
                     raise CapitalDenied("fixed +1.74% net take-profit is reserved for TOP_GAINER; TOP_LOSER_REVERSAL requires DTTP/DTSL")
@@ -1062,16 +1069,25 @@ class CapitalGovernor:
                 remaining_basis=Decimal(lot["remaining_cost_basis_quote"])-allocated_basis
                 net=new_gross-new_fee
                 realized=net-allocated_basis
+                # Only connector-generated residuals at or below one exchange
+                # amount quantum are non-executable dust. They are recorded
+                # explicitly and never treated as a manufactured fill.
+                dust = ZERO
+                if ZERO < remaining_qty <= DUST_QUANTUM and new_qty > ZERO:
+                    dust = remaining_qty
+                    remaining_qty = ZERO
+                    remaining_basis = ZERO
                 lot_status="RESOLVED" if remaining_qty==ZERO else "ACTIVE"
                 reserved_exit=max(ZERO,Decimal(lot["reserved_exit_quantity"])-new_qty)
+                prior_dust=self._nonnegative_decimal(lot["dust_quantity"],"lot dust quantity")
                 conn.execute(
                     """UPDATE position_lots SET status=?,reserved_exit_quantity=?,remaining_quantity=?,
-                    remaining_cost_basis_quote=?,gross_sell_proceeds=?,sell_fee_quote=?,realized_pnl_quote=?,updated_at=?
+                    remaining_cost_basis_quote=?,gross_sell_proceeds=?,sell_fee_quote=?,realized_pnl_quote=?,dust_quantity=?,updated_at=?
                     WHERE lot_id=?""",
                     (lot_status,str(reserved_exit),str(remaining_qty),str(remaining_basis),
                      str(Decimal(lot["gross_sell_proceeds"])+new_gross),
                      str(Decimal(lot["sell_fee_quote"])+new_fee),
-                     str(Decimal(lot["realized_pnl_quote"])+realized),now,auth["lot_id"]))
+                     str(Decimal(lot["realized_pnl_quote"])+realized),str(prior_dust+dust),now,auth["lot_id"]))
                 pool=CapitalPool(lot["pool_id"])
                 poolrow=conn.execute("SELECT recovered FROM pools WHERE pool_id=?",(pool.value,)).fetchone()
                 conn.execute("UPDATE pools SET recovered=? WHERE pool_id=?",(str(Decimal(poolrow["recovered"])+net),pool.value))
@@ -1084,6 +1100,12 @@ class CapitalGovernor:
                     self._event(conn,"EXIT_FILL_EVIDENCE_RECORDED",authorization_id,{
                         "trade_id":item["trade_id"],"gross_proceeds":str(item["gross"]),
                         "fee_quote":str(item["fee"]),"quantity":str(item["amount"])})
+                if dust > ZERO:
+                    self._event(conn,"NON_EXECUTABLE_DUST_RESOLVED",authorization_id,{
+                        "lot_id":auth["lot_id"],"dust_quantity":str(dust),
+                        "connector_amount_quantum":str(DUST_QUANTUM),
+                        "reported_remaining_quantity":str(remaining+dust-new_qty),
+                        "rationale":"residual at or below connector amount quantum cannot be submitted as a SELL"})
                 complete=bool(final) or cumulative_qty>=authorized_qty-max(Decimal("0.00000001"),authorized_qty*Decimal("0.00000001"))
                 status=ReservationStatus.SETTLED.value if complete else ReservationStatus.SUBMITTED.value
                 conn.execute(

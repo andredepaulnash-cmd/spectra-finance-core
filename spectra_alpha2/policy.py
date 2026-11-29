@@ -21,6 +21,12 @@ INITIAL_TARGET_POSITIONS = 50
 MAX_NEW_POSITIONS_PER_CYCLE = 10
 INITIAL_ENTRY_NOTIONAL = Decimal("30")
 MAX_ASSET_GROSS_NOTIONAL = Decimal("1686.72")  # (30 + 450 DCA + 1200 VCAP) * 1.004 buy fee
+# Hummingbot PaperTradeExchange quantizes order amounts to 1e-7 before matching
+# (c_quantize_order_amount: Decimal('1e-7'), ROUND_DOWN). Residuals at or below
+# one connector amount quantum cannot be submitted as a new SELL and are not
+# economically meaningful. Only such connector-generated dust may be resolved;
+# this is not a general floating-point tolerance.
+DUST_QUANTUM = Decimal("0.0000001")
 BUY_FEE_RATE = Decimal("0.004")
 SELL_FEE_RATE = Decimal("0.004")
 NET_TAKE_PROFIT_RATE = Decimal("0.0174")
