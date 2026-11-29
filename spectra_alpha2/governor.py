@@ -279,6 +279,8 @@ class CapitalGovernor:
             reservation_columns={row[1] for row in conn.execute("PRAGMA table_info(reservations)")}
             if "strategy_origin" not in reservation_columns:
                 conn.execute("ALTER TABLE reservations ADD COLUMN strategy_origin TEXT NOT NULL DEFAULT 'TOP_GAINER'")
+            if "unfilled_released" not in reservation_columns:
+                conn.execute("ALTER TABLE reservations ADD COLUMN unfilled_released INTEGER NOT NULL DEFAULT 0")
             conn.execute(
                 "INSERT OR IGNORE INTO pools(pool_id,budget,reserved,spent,recovered) VALUES(?,?,?,?,?)",
                 (CapitalPool.INITIAL.value, str(INITIAL_ENTRY_BUDGET), "0", "0", "0"),
@@ -383,6 +385,54 @@ class CapitalGovernor:
         except Exception as exc:
             raise CapitalDenied("cannot reliably calculate outstanding asset exposure") from exc
 
+    def _reserve_initial_in_tx(self, conn: sqlite3.Connection, *, position_id: str,
+                                asset_id: str, price: Decimal, idempotency_key: str,
+                                strategy_origin: str) -> CapitalAuthorization:
+        """Create an initial reservation inside an already-open transaction."""
+        count=conn.execute("SELECT COUNT(*) AS n FROM positions WHERE status IN ('RESERVED','OPEN')").fetchone()["n"]
+        if count>=MAX_OPEN_POSITIONS:
+            raise CapitalDenied(f"{MAX_OPEN_POSITIONS}-position hard ceiling reached")
+        if conn.execute("SELECT 1 FROM positions WHERE asset_id=? AND status IN ('RESERVED','OPEN')",(asset_id,)).fetchone():
+            raise CapitalDenied("asset already has a position")
+        if conn.execute("SELECT 1 FROM reservations WHERE idempotency_key=?",(idempotency_key,)).fetchone():
+            raise CapitalDenied("duplicate initial idempotency key")
+        committed=self._asset_outstanding_gross(conn,asset_id)
+        try:
+            validate_asset_exposure(committed,self.initial_entry_gross)
+        except ValueError as exc:
+            raise CapitalDenied("per-asset gross-notional cap exceeded") from exc
+        amount=self.initial_entry_gross
+        fee=amount*BUY_FEE_RATE
+        now=time.time()
+        reservation_id=str(uuid.uuid4())
+        if self._available_pool(conn,CapitalPool.INITIAL)<amount+fee:
+            raise CapitalDenied("initial-entry pool has insufficient available capital")
+        conn.execute(
+            """INSERT INTO positions(position_id,asset_id,strategy_origin,reference_price,status,gross_committed,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?)""",
+            (position_id,asset_id,strategy_origin,str(price),"RESERVED",str(amount),now,now))
+        conn.execute(
+            """INSERT INTO reservations
+            (reservation_id,idempotency_key,position_id,asset_id,strategy_origin,action_id,pool_id,
+             gross_notional,fee_reserve,status,expires_at,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (reservation_id,idempotency_key,position_id,asset_id,strategy_origin,"INITIAL",
+             CapitalPool.INITIAL.value,str(amount),str(fee),ReservationStatus.RESERVED.value,
+             now+self.reservation_ttl_seconds,now,now))
+        conn.execute(
+            """INSERT INTO position_lots
+            (lot_id,position_id,asset_id,action_id,pool_id,reservation_id,status,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?)""",
+            (f"{position_id}:INITIAL",position_id,asset_id,"INITIAL",CapitalPool.INITIAL.value,
+             reservation_id,"RESERVED",now,now))
+        conn.execute("UPDATE pools SET reserved=? WHERE pool_id=?",
+                     (str(Decimal(conn.execute("SELECT reserved FROM pools WHERE pool_id=?",
+                      (CapitalPool.INITIAL.value,)).fetchone()["reserved"])+amount+fee),CapitalPool.INITIAL.value))
+        self._event(conn,"POSITION_RESERVED",position_id,{"asset_id":asset_id,
+                    "gross_notional":str(amount),"fee_reserve":str(fee)})
+        return CapitalAuthorization(reservation_id,idempotency_key,position_id,asset_id,
+                                    "INITIAL",CapitalPool.INITIAL,amount,fee)
+
     def reserve_initial_position(
         self,
         *,
@@ -398,61 +448,45 @@ class CapitalGovernor:
             raise CapitalDenied("shutdown requested; capital reservation blocked")
         if strategy_origin not in {"TOP_GAINER","TOP_LOSER_REVERSAL"}:
             raise ValueError("strategy_origin must be TOP_GAINER or TOP_LOSER_REVERSAL")
-        price = self._positive(reference_price, "reference_price")
-        if not all((position_id, asset_id, idempotency_key)):
+        price=self._positive(reference_price,"reference_price")
+        if not all((position_id,asset_id,idempotency_key)):
             raise ValueError("position_id, asset_id and idempotency_key are required")
-        amount = self.initial_entry_gross
-        fee = amount * BUY_FEE_RATE
-        now = time.time()
-        reservation_id = str(uuid.uuid4())
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
-                count = conn.execute(
-                    "SELECT COUNT(*) AS n FROM positions WHERE status IN ('RESERVED','OPEN')"
-                ).fetchone()["n"]
-                if count >= MAX_OPEN_POSITIONS:
-                    raise CapitalDenied(f"{MAX_OPEN_POSITIONS}-position hard ceiling reached")
-                if conn.execute("SELECT 1 FROM positions WHERE asset_id=? AND status IN ('RESERVED','OPEN')", (asset_id,)).fetchone():
-                    raise CapitalDenied("asset already has a position")
-                # Atomic per-asset outstanding-gross check + reservation; fail closed; no fee reserve in gross.
-                committed = self._asset_outstanding_gross(conn, asset_id)
-                try:
-                    validate_asset_exposure(committed, amount)
-                except ValueError as exc:
-                    raise CapitalDenied("per-asset gross-notional cap exceeded") from exc
-                if self._available_pool(conn, CapitalPool.INITIAL) < amount + fee:
-                    raise CapitalDenied("initial-entry pool has insufficient available capital")
-                conn.execute(
-                    """INSERT INTO positions(position_id,asset_id,strategy_origin,reference_price,status,gross_committed,created_at,updated_at)
-                    VALUES(?,?,?,?,?,?,?,?)""",
-                    (position_id, asset_id, strategy_origin, str(price), "RESERVED", str(amount), now, now),
-                )
-                conn.execute(
-                    """INSERT INTO reservations
-                    (reservation_id,idempotency_key,position_id,asset_id,strategy_origin,action_id,pool_id,
-                     gross_notional,fee_reserve,status,expires_at,created_at,updated_at)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (reservation_id,idempotency_key,position_id,asset_id,strategy_origin,"INITIAL",
-                     CapitalPool.INITIAL.value,str(amount),str(fee),ReservationStatus.RESERVED.value,
-                     now+self.reservation_ttl_seconds,now,now),
-                )
-                conn.execute(
-                    """INSERT INTO position_lots
-                    (lot_id,position_id,asset_id,action_id,pool_id,reservation_id,status,created_at,updated_at)
-                    VALUES(?,?,?,?,?,?,?,?,?)""",
-                    (f"{position_id}:INITIAL",position_id,asset_id,"INITIAL",CapitalPool.INITIAL.value,reservation_id,"RESERVED",now,now),
-                )
-                conn.execute(
-                    "UPDATE pools SET reserved=? WHERE pool_id=?",
-                    (str(Decimal(conn.execute("SELECT reserved FROM pools WHERE pool_id=?", (CapitalPool.INITIAL.value,)).fetchone()["reserved"]) + amount + fee), CapitalPool.INITIAL.value),
-                )
-                self._event(conn,"POSITION_RESERVED",position_id,{"asset_id":asset_id,"gross_notional":str(amount),"fee_reserve":str(fee)})
+                auth=self._reserve_initial_in_tx(conn,position_id=position_id,asset_id=asset_id,
+                    price=price,idempotency_key=idempotency_key,strategy_origin=strategy_origin)
                 conn.commit()
+                return auth
             except Exception:
                 conn.rollback()
                 raise
-        return CapitalAuthorization(reservation_id,idempotency_key,position_id,asset_id,"INITIAL",CapitalPool.INITIAL,amount,fee)
+
+    def reserve_initial_scheduled_batch(self, demands: list[dict]) -> dict:
+        """Atomic portfolio-wide allocation for new initial positions."""
+        self._assert_paper()
+        approved=[]; rejected=[]
+        with self._batch_lock:
+            with self._connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                for demand in sorted(demands,key=lambda d:(d.get("priority",9),str(d.get("demand_id")))):
+                    demand_id=str(demand.get("demand_id") or "")
+                    try:
+                        auth=self._reserve_initial_in_tx(conn,
+                            position_id=str(demand["position_id"]),asset_id=str(demand["asset_id"]),
+                            price=self._positive(demand["reference_price"],"reference_price"),
+                            idempotency_key=str(demand["idempotency_key"]),
+                            strategy_origin=str(demand.get("strategy_origin","TOP_GAINER")))
+                        approved.append({"demand_id":demand_id,"authorization_id":auth.authorization_id,
+                                         "asset_id":auth.asset_id,"authorization":auth})
+                    except (CapitalDenied,ValueError) as exc:
+                        self._event(conn,"CAPITAL_DEMAND_REJECTED",demand_id,{
+                            "asset_id":str(demand.get("asset_id") or ""),
+                            "action_id":"INITIAL","reason":str(exc)[:300]})
+                        rejected.append({"demand_id":demand_id,"asset_id":str(demand.get("asset_id") or ""),
+                                         "reason":str(exc)[:300]})
+                conn.commit()
+        return {"approved":approved,"rejected":rejected}
 
     def reserve_addition(
         self,
@@ -901,16 +935,36 @@ class CapitalGovernor:
         average_price: Decimal,
         actual_fee: Decimal,
         order_id: str | None = None,
+        trade_id: str | None = None,
+        fills: list[dict] | None = None,
+        final: bool | None = None,
     ) -> Decimal:
-        """Settle a terminal sell order and credit only actual net proceeds."""
+        """Apply cumulative connector-confirmed SELL evidence; credit each trade once."""
         self._assert_paper()
         qty=self._positive(actual_quantity,"actual_quantity")
         price=self._positive(average_price,"average_price")
         if not isinstance(actual_fee,Decimal) or not actual_fee.is_finite() or actual_fee<ZERO:
             raise ValueError("actual_fee must be a finite non-negative Decimal")
-        gross=qty*price
-        if actual_fee>gross:
-            raise CapitalDenied("sell fee exceeds gross proceeds")
+        if final is None:
+            final = fills is None
+        evidence=[]
+        if fills is not None:
+            for item in fills:
+                if not isinstance(item,dict) or not str(item.get("trade_id") or ""):
+                    raise CapitalDenied("confirmed sell fill requires a unique trade_id")
+                amount=self._positive(Decimal(str(item.get("amount") or 0)),"sell fill amount")
+                fill_price=self._positive(Decimal(str(item.get("price") or 0)),"sell fill price")
+                fee=Decimal(str(item.get("fee_quote") or 0))
+                if not fee.is_finite() or fee<ZERO:
+                    raise CapitalDenied("sell fill fee must be finite and non-negative")
+                gross=amount*fill_price
+                if abs(gross-Decimal(str(item.get("gross_notional") or gross))) > max(Decimal("0.00000001"),gross*Decimal("0.00000001")):
+                    raise CapitalDenied("sell fill gross does not match amount times price")
+                evidence.append({"trade_id":str(item["trade_id"]),"amount":amount,
+                                 "price":fill_price,"fee":fee,"gross":gross})
+        else:
+            tid=str(trade_id or f"aggregate-exit:{order_id or ''}:{qty}:{price}:{actual_fee}")
+            evidence=[{"trade_id":tid,"amount":qty,"price":price,"fee":actual_fee,"gross":qty*price}]
         now=time.time()
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -918,63 +972,100 @@ class CapitalGovernor:
                 auth=conn.execute("SELECT e.*,p.strategy_origin FROM exit_authorizations e JOIN positions p ON p.position_id=e.position_id WHERE e.authorization_id=?",(authorization_id,)).fetchone()
                 if auth is None:
                     raise CapitalDenied("unknown exit authorization")
-                if auth["status"] == ReservationStatus.SETTLED.value:
-                    if order_id is not None and auth["order_id"] != order_id:
-                        raise CapitalDenied("settled exit authorization is bound to a different Hummingbot order")
-                    return Decimal("0")
-                if auth["status"] != ReservationStatus.SUBMITTED.value or not auth["order_id"]:
-                    raise CapitalDenied("submitted exit authorization with bound order ID is required")
-                if order_id is not None and auth["order_id"] != order_id:
+                if order_id is not None and auth["order_id"]!=order_id:
                     raise CapitalDenied("Hummingbot exit order ID does not match the persisted authorization")
-                authorized_qty=Decimal(auth["quantity"])
-                if qty>authorized_qty:
-                    raise CapitalDenied("actual sell quantity exceeds authorized quantity")
+                if auth["status"] not in {ReservationStatus.SUBMITTED.value,ReservationStatus.SETTLED.value} or not auth["order_id"]:
+                    raise CapitalDenied("submitted exit authorization with bound order ID is required")
                 lot=conn.execute("SELECT * FROM position_lots WHERE lot_id=?",(auth["lot_id"],)).fetchone()
-                remaining=Decimal(lot["remaining_quantity"])
-                basis=Decimal(lot["remaining_cost_basis_quote"])
-                allocated_basis=basis*qty/remaining
+                if lot is None:
+                    raise CapitalDenied("exit lot is missing")
+                seen={str(r["trade_id"]) for r in conn.execute(
+                    "SELECT trade_id FROM exit_fill_evidence WHERE authorization_id=?",(authorization_id,))}
+                new_evidence=[item for item in evidence if item["trade_id"] not in seen]
+                if not new_evidence:
+                    if final and auth["status"]==ReservationStatus.SUBMITTED.value:
+                        conn.execute("UPDATE exit_authorizations SET status=?,updated_at=? WHERE authorization_id=?",
+                                     (ReservationStatus.SETTLED.value,now,authorization_id))
+                        self._event(conn,"AUTHORIZED_EXIT_SETTLED",authorization_id,{
+                            "final_without_new_evidence":True,"lot_id":auth["lot_id"]})
+                        conn.commit()
+                    return Decimal("0")
+                prior=conn.execute(
+                    "SELECT COALESCE(SUM(quantity),0),COALESCE(SUM(gross_notional),0),COALESCE(SUM(fee_quote),0) "
+                    "FROM exit_fill_evidence WHERE authorization_id=?",(authorization_id,)).fetchone()
+                prior_qty=self._nonnegative_decimal(prior[0],"prior sell qty")
+                prior_gross=self._nonnegative_decimal(prior[1],"prior sell gross")
+                prior_fee=self._nonnegative_decimal(prior[2],"prior sell fee")
+                new_qty=sum((i["amount"] for i in new_evidence),ZERO)
+                new_gross=sum((i["gross"] for i in new_evidence),ZERO)
+                new_fee=sum((i["fee"] for i in new_evidence),ZERO)
+                cumulative_qty=prior_qty+new_qty
+                authorized_qty=Decimal(auth["quantity"])
+                expected_gross=Decimal(auth["expected_gross_proceeds"])
+                fee_reserve=Decimal(auth["fee_reserve"])
                 minimum_price=Decimal(auth["minimum_price"])
-                if price<minimum_price:
-                    raise CapitalDenied("settled sell fill is below its signed adaptive-exit minimum price")
-                if actual_fee>gross*SELL_FEE_RATE*Decimal("1.05"):
-                    raise CapitalDenied("actual sell fee exceeds the estimated Kraken fee allowance")
-                reserved_exit=Decimal(lot["reserved_exit_quantity"])-authorized_qty
-                remaining_qty=remaining-qty
-                remaining_basis=basis-allocated_basis
-                net=gross-actual_fee
+                tol_qty=max(Decimal("0.00000001"),authorized_qty*Decimal("0.00000001"))
+                tol_gross=max(Decimal("0.01"),expected_gross*Decimal("0.001"))
+                if (cumulative_qty>authorized_qty+tol_qty
+                        or prior_gross+new_gross>expected_gross+tol_gross
+                        or prior_fee+new_fee>fee_reserve+max(Decimal("0.0001"),fee_reserve*Decimal("0.01"))):
+                    raise CapitalDenied(
+                        f"cumulative sell evidence exceeds authorized quantity or proceeds "
+                        f"(qty={cumulative_qty}/{authorized_qty}, gross={prior_gross+new_gross}/{expected_gross}, fee={prior_fee+new_fee}/{fee_reserve})")
+                remaining=Decimal(lot["remaining_quantity"])
+                if new_qty>remaining or remaining<=ZERO:
+                    raise CapitalDenied("sell quantity exceeds remaining position quantity")
+                allocated_basis=Decimal(lot["remaining_cost_basis_quote"])*new_qty/remaining
+                for item in new_evidence:
+                    if item["price"]<minimum_price:
+                        raise CapitalDenied("sell fill is below its signed minimum price")
+                    if item["fee"]>item["gross"]*SELL_FEE_RATE*Decimal("1.05"):
+                        raise CapitalDenied("sell fee exceeds the estimated Kraken fee allowance")
+                remaining_qty=remaining-new_qty
+                remaining_basis=Decimal(lot["remaining_cost_basis_quote"])-allocated_basis
+                net=new_gross-new_fee
                 realized=net-allocated_basis
                 lot_status="RESOLVED" if remaining_qty==ZERO else "ACTIVE"
+                reserved_exit=max(ZERO,Decimal(lot["reserved_exit_quantity"])-new_qty)
                 conn.execute(
                     """UPDATE position_lots SET status=?,reserved_exit_quantity=?,remaining_quantity=?,
                     remaining_cost_basis_quote=?,gross_sell_proceeds=?,sell_fee_quote=?,realized_pnl_quote=?,updated_at=?
                     WHERE lot_id=?""",
                     (lot_status,str(reserved_exit),str(remaining_qty),str(remaining_basis),
-                     str(Decimal(lot["gross_sell_proceeds"])+gross),
-                     str(Decimal(lot["sell_fee_quote"])+actual_fee),
-                     str(Decimal(lot["realized_pnl_quote"])+realized),now,auth["lot_id"]),
-                )
+                     str(Decimal(lot["gross_sell_proceeds"])+new_gross),
+                     str(Decimal(lot["sell_fee_quote"])+new_fee),
+                     str(Decimal(lot["realized_pnl_quote"])+realized),now,auth["lot_id"]))
                 pool=CapitalPool(lot["pool_id"])
                 poolrow=conn.execute("SELECT recovered FROM pools WHERE pool_id=?",(pool.value,)).fetchone()
                 conn.execute("UPDATE pools SET recovered=? WHERE pool_id=?",(str(Decimal(poolrow["recovered"])+net),pool.value))
+                for item in new_evidence:
+                    conn.execute(
+                        """INSERT INTO exit_fill_evidence(evidence_id,authorization_id,trade_id,quantity,price,
+                        fee_quote,gross_notional,recorded_at) VALUES(?,?,?,?,?,?,?,?)""",
+                        (str(uuid.uuid4()),authorization_id,item["trade_id"],str(item["amount"]),
+                         str(item["price"]),str(item["fee"]),str(item["gross"]),now))
+                    self._event(conn,"EXIT_FILL_EVIDENCE_RECORDED",authorization_id,{
+                        "trade_id":item["trade_id"],"gross_proceeds":str(item["gross"]),
+                        "fee_quote":str(item["fee"]),"quantity":str(item["amount"])})
+                complete=bool(final) or cumulative_qty>=authorized_qty-max(Decimal("0.00000001"),authorized_qty*Decimal("0.00000001"))
+                status=ReservationStatus.SETTLED.value if complete else ReservationStatus.SUBMITTED.value
                 conn.execute(
                     """UPDATE exit_authorizations SET status=?,actual_quantity=?,actual_gross=?,actual_fee=?,updated_at=?
                     WHERE authorization_id=?""",
-                    (ReservationStatus.SETTLED.value,str(qty),str(gross),str(actual_fee),now,authorization_id),
-                )
+                    (status,str(cumulative_qty),str(prior_gross+new_gross),str(prior_fee+new_fee),now,authorization_id))
                 if lot_status=="RESOLVED":
                     shard=conn.execute("SELECT shard_id FROM vcap_shards WHERE shard_id=?",(auth["lot_id"],)).fetchone()
                     if shard is not None:
-                        conn.execute("UPDATE vcap_shards SET status='RESOLVED',updated_at=? WHERE shard_id=?",(now,auth["lot_id"]))
-                        conn.execute("UPDATE position_steps SET status='RESOLVED',updated_at=? WHERE position_id=? AND step_id=?",(now,lot["position_id"],lot["action_id"]))
-                        self._event(conn,"VCAP_SHARD_RESOLVED",auth["lot_id"],{"remaining_quantity":"0"})
                         conn.execute("UPDATE vcap_shards SET status='RECYCLED',updated_at=? WHERE shard_id=?",(now,auth["lot_id"]))
-                        conn.execute("UPDATE position_steps SET status='RECYCLED',updated_at=? WHERE position_id=? AND step_id=?",(now,lot["position_id"],lot["action_id"]))
+                        conn.execute("UPDATE position_steps SET status='RECYCLED',updated_at=? WHERE position_id=? AND step_id=?",
+                                     (now,lot["position_id"],lot["action_id"]))
                         self._event(conn,"VCAP_SHARD_RECYCLED",auth["lot_id"],{"reusable_capital_credited":str(net)})
-                self._event(conn,"AUTHORIZED_EXIT_SETTLED",authorization_id,{
-                    "lot_id":auth["lot_id"],"quantity":str(qty),"gross_proceeds":str(gross),
-                    "sell_fee_quote":str(actual_fee),"net_proceeds_credited":str(net),
-                    "realized_pnl_quote":str(realized),"remaining_quantity":str(remaining_qty),
-                })
+                if complete:
+                    self._event(conn,"AUTHORIZED_EXIT_SETTLED",authorization_id,{
+                        "lot_id":auth["lot_id"],"quantity":str(cumulative_qty),
+                        "gross_proceeds":str(prior_gross+new_gross),"sell_fee_quote":str(prior_fee+new_fee),
+                        "net_proceeds_credited":str(net),"realized_pnl_quote":str(realized),
+                        "remaining_quantity":str(remaining_qty),"cumulative":True})
                 conn.commit()
                 return realized
             except Exception:
@@ -1199,7 +1290,8 @@ class CapitalGovernor:
         if row is None or row["status"] != "RECYCLED" or Decimal(row["remaining_quantity"]) != ZERO:
             raise CapitalDenied("VCAP shard can only be recycled after its fully reconciled exit")
 
-    def release_unfilled_reservation(self, authorization_id: str, *, confirmed_no_fill: bool = False) -> None:
+    def release_unfilled_reservation(self, authorization_id: str, *, confirmed_no_fill: bool = False,
+                                     confirmed_unfilled_quantity: Decimal | None = None) -> None:
         self._assert_paper()
         now=time.time()
         with self._connect() as conn:
@@ -1210,11 +1302,36 @@ class CapitalGovernor:
                     raise CapitalDenied("reservation is not releasable")
                 if row["status"] == ReservationStatus.SUBMITTED.value and not confirmed_no_fill:
                     raise CapitalDenied("submitted order must be confirmed unfilled/cancelled before release")
-                evidence = conn.execute(
-                    "SELECT 1 FROM fill_evidence WHERE authorization_id=? LIMIT 1",
-                    (authorization_id,)).fetchone()
-                if evidence is not None:
-                    raise CapitalDenied("partially filled authorization cannot be released; reconcile confirmed fills")
+                evidence_rows = conn.execute(
+                    "SELECT quantity,gross_notional,fee_quote FROM fill_evidence WHERE authorization_id=?",
+                    (authorization_id,)).fetchall()
+                if evidence_rows:
+                    if confirmed_unfilled_quantity is None:
+                        raise CapitalDenied("partial release requires confirmed unfilled quantity")
+                    if row["unfilled_released"]:
+                        return
+                    prior_qty=sum((self._nonnegative_decimal(r["quantity"],"confirmed qty") for r in evidence_rows),ZERO)
+                    prior_gross=sum((self._nonnegative_decimal(r["gross_notional"],"confirmed gross") for r in evidence_rows),ZERO)
+                    prior_fee=sum((self._nonnegative_decimal(r["fee_quote"],"confirmed fee") for r in evidence_rows),ZERO)
+                    reserved_gross=self._nonnegative_decimal(row["gross_notional"],"gross_notional")
+                    fee_reserve=self._nonnegative_decimal(row["fee_reserve"],"fee_reserve")
+                    expected_unfilled=reserved_gross-prior_gross
+                    if abs(Decimal(confirmed_unfilled_quantity)-expected_unfilled)>max(Decimal("0.00000001"),reserved_gross*Decimal("0.00000001")):
+                        raise CapitalDenied("confirmed unfilled quantity does not match authorization remainder")
+                    unfilled_fee=fee_reserve-prior_fee
+                    if unfilled_fee < ZERO:
+                        raise CapitalDenied("confirmed fees exceed fee reserve")
+                    # The first confirmed partial fill already released the full
+                    # reservation from pools.reserved; only narrow the durable
+                    # authorization amounts here, never subtract pool funds twice.
+                    conn.execute(
+                        "UPDATE reservations SET gross_notional=?,fee_reserve=?,unfilled_released=1,updated_at=? WHERE reservation_id=?",
+                        (str(prior_gross),str(prior_fee),now,authorization_id))
+                    self._event(conn,"UNFILLED_PORTION_RELEASED",authorization_id,{
+                        "confirmed_quantity":str(prior_qty),"released_gross":str(expected_unfilled),
+                        "released_fee":str(unfilled_fee)})
+                    conn.commit()
+                    return
                 pool=CapitalPool(row["pool_id"])
                 poolrow=conn.execute("SELECT reserved FROM pools WHERE pool_id=?",(pool.value,)).fetchone()
                 reserved=Decimal(row["gross_notional"])+Decimal(row["fee_reserve"])

@@ -407,64 +407,104 @@ class PortfolioSupervisor:
         skipped_existing = 0
         skipped_limits = exit_skipped
 
-        for recommendation in recommendations:
-            candidate = candidate_by_pair.get(recommendation.trading_pair)
-            if candidate is None:
-                continue
-            if candidate.trading_pair in existing_assets or candidate.trading_pair in blocked_assets:
-                skipped_existing += 1
-                continue
-            if admission_slots_used >= admission_budget:
-                break
-            position_id = str(uuid.uuid4())
-            idempotency_key = f"alpha2-initial-{position_id}"
-            authorization = None
-            try:
-                authorization = self.governor.reserve_initial_position(
-                    position_id=position_id,
-                    asset_id=candidate.trading_pair,
-                    reference_price=candidate.last_price,
-                    idempotency_key=idempotency_key,
-                    strategy_origin="TOP_GAINER",
-                )
-                draft = build_buy_market_order(
-                    candidate,
-                    gross_quote_budget=authorization.gross_notional,
-                    max_slippage_fraction=self.max_slippage_fraction,
-                    strategy_origin="TOP_GAINER",
-                )
-            except (CapitalDenied, ValueError):
-                if authorization is not None:
-                    self.governor.release_unfilled_reservation(
-                        authorization.authorization_id, confirmed_no_fill=True
-                    )
-                skipped_limits += 1
-                continue
-            try:
-                result = await self.execution.submit_authorized_buy(
-                    self.governor,
-                    authorization,
-                    draft.request_body,
-                    timeout_seconds=self.order_timeout_seconds,
-                )
-            except ExecutionRejected:
-                self.governor.release_unfilled_reservation(
-                    authorization.authorization_id, confirmed_no_fill=True
-                )
-                skipped_limits += 1
-                continue
-            except ExecutionUncertain:
-                raise
-            if result.filled_quantity > 0:
-                admitted += 1
+        if hasattr(self.governor, "reserve_initial_scheduled_batch"):
+            demands=[]; selected=[]
+            for recommendation in recommendations:
+                candidate=candidate_by_pair.get(recommendation.trading_pair)
+                if candidate is None:
+                    continue
+                if candidate.trading_pair in existing_assets or candidate.trading_pair in blocked_assets:
+                    skipped_existing+=1
+                    continue
+                if admission_slots_used>=admission_budget:
+                    break
+                position_id=str(uuid.uuid4())
+                key=f"alpha2-initial-{position_id}"
+                demands.append({"demand_id":key,"position_id":position_id,
+                                "asset_id":candidate.trading_pair,
+                                "reference_price":candidate.last_price,
+                                "idempotency_key":key,"strategy_origin":"TOP_GAINER","priority":0})
+                selected.append((candidate,key))
                 admission_slots_used += 1
-                existing_assets.add(candidate.trading_pair)
-            elif result.status == "PENDING":
-                pending_orders += 1
-                admission_slots_used += 1
-                existing_assets.add(candidate.trading_pair)
-            else:
-                skipped_limits += 1
+            if demands:
+                allocation=self.governor.reserve_initial_scheduled_batch(demands)
+                approved={item["demand_id"]:item for item in allocation["approved"]}
+                skipped_limits+=len(allocation["rejected"])
+                submitted=set()
+                try:
+                    for candidate,key in selected:
+                        if key not in approved:
+                            continue
+                        auth=approved[key]["authorization"]
+                        draft=build_buy_market_order(
+                            candidate,gross_quote_budget=auth.gross_notional,
+                            max_slippage_fraction=self.max_slippage_fraction,
+                            strategy_origin="TOP_GAINER")
+                        submitted.add(key)
+                        try:
+                            result=await self.execution.submit_authorized_buy(
+                                self.governor,auth,draft.request_body,timeout_seconds=self.order_timeout_seconds)
+                        except ExecutionRejected:
+                            self.governor.release_unfilled_reservation(auth.authorization_id,confirmed_no_fill=True)
+                            skipped_limits+=1
+                            continue
+                        except ExecutionUncertain:
+                            raise
+                        if result.filled_quantity>0:
+                            admitted+=1; existing_assets.add(candidate.trading_pair)
+                        elif result.status=="PENDING":
+                            pending_orders+=1; existing_assets.add(candidate.trading_pair)
+                        else:
+                            skipped_limits+=1
+                except ExecutionUncertain:
+                    # Never leave unsubmitted batch reservations behind after an
+                    # uncertain execution; the uncertain one itself is retained.
+                    for key,item in approved.items():
+                        if key not in submitted:
+                            self.governor.release_unfilled_reservation(
+                                item["authorization_id"], confirmed_no_fill=True)
+                    raise
+        else:
+            for recommendation in recommendations:
+                candidate = candidate_by_pair.get(recommendation.trading_pair)
+                if candidate is None:
+                    continue
+                if candidate.trading_pair in existing_assets or candidate.trading_pair in blocked_assets:
+                    skipped_existing += 1
+                    continue
+                if admission_slots_used >= admission_budget:
+                    break
+                position_id = str(uuid.uuid4())
+                idempotency_key = f"alpha2-initial-{position_id}"
+                authorization = None
+                try:
+                    authorization = self.governor.reserve_initial_position(
+                        position_id=position_id,asset_id=candidate.trading_pair,
+                        reference_price=candidate.last_price,idempotency_key=idempotency_key,
+                        strategy_origin="TOP_GAINER")
+                    draft = build_buy_market_order(
+                        candidate,gross_quote_budget=authorization.gross_notional,
+                        max_slippage_fraction=self.max_slippage_fraction,strategy_origin="TOP_GAINER")
+                except (CapitalDenied, ValueError):
+                    if authorization is not None:
+                        self.governor.release_unfilled_reservation(authorization.authorization_id, confirmed_no_fill=True)
+                    skipped_limits += 1
+                    continue
+                try:
+                    result = await self.execution.submit_authorized_buy(
+                        self.governor,authorization,draft.request_body,timeout_seconds=self.order_timeout_seconds)
+                except ExecutionRejected:
+                    self.governor.release_unfilled_reservation(authorization.authorization_id, confirmed_no_fill=True)
+                    skipped_limits += 1
+                    continue
+                except ExecutionUncertain:
+                    raise
+                if result.filled_quantity > 0:
+                    admitted += 1; admission_slots_used += 1; existing_assets.add(candidate.trading_pair)
+                elif result.status == "PENDING":
+                    pending_orders += 1; admission_slots_used += 1; existing_assets.add(candidate.trading_pair)
+                else:
+                    skipped_limits += 1
 
         active_after = len(self.governor.list_positions())
         return CycleReport(

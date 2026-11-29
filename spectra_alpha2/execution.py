@@ -666,9 +666,20 @@ class HummingbotPaperExecutionClient:
             (self._quote_fee_for_trade(item,trading_pair) for item in fills),
             Decimal("0"),
         )
+        evidence = []
+        for item in fills:
+            amount = Decimal(str(item.get("amount", "0")))
+            price = Decimal(str(item.get("price", "0")))
+            evidence.append({
+                "trade_id": str(item.get("trade_id") or (
+                    f"{order_id}:{item.get('timestamp')}:{amount}:{price}")),
+                "amount": amount, "price": price, "gross_notional": amount * price,
+                "fee_quote": self._quote_fee_for_trade(item, trading_pair),
+            })
         try:
             governor.settle_exit_fill(
-                authorization_id,actual_quantity=quantity,average_price=average_price,actual_fee=actual_fee_quote,order_id=order_id
+                authorization_id, actual_quantity=quantity, average_price=average_price,
+                actual_fee=actual_fee_quote, order_id=order_id, fills=evidence, final=True,
             )
         except CapitalDenied as exc:
             if "submitted" in str(exc).lower() or "already" in str(exc).lower():
