@@ -27,15 +27,16 @@ def response(body: dict):
     yield _Response(json.dumps(body).encode("utf-8"))
 
 
-_ORIGINAL_APPROVED = desktop.APPROVED_FREE_MODELS
+_ORIGINAL_APPROVED = desktop._approved_free_models
 
 
 def setup_module(module):
-    desktop.APPROVED_FREE_MODELS = APPROVED
+    # Authorization now consults the live registry, not the import-time snapshot.
+    desktop._approved_free_models = lambda: APPROVED
 
 
 def teardown_module(module):
-    desktop.APPROVED_FREE_MODELS = _ORIGINAL_APPROVED
+    desktop._approved_free_models = _ORIGINAL_APPROVED
 
 
 def _catalog():

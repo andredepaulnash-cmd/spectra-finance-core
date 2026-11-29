@@ -544,10 +544,11 @@ def _validate_model(model: str) -> str | None:
     """Validate model against approved free-model allowlist. Returns error message or None."""
     if not model:
         return "Model name is empty."
-    if model not in APPROVED_FREE_MODELS:
+    approved = _approved_free_models()
+    if model not in approved:
         return (
             "Model '" + model + "' is not in the approved free-model allowlist. "
-            "Approved models: " + ", ".join(sorted(APPROVED_FREE_MODELS))
+            "Approved models: " + ", ".join(sorted(approved))
         )
     if not model.endswith(":free"):
         return "Model '" + model + "' does not have a :free suffix. Only free models are permitted."
@@ -751,11 +752,11 @@ def _model_discovery() -> dict:
     """Read-only catalog classification; never sends inference requests."""
     try:
         payload = _openrouter_models()
-        return model_catalog.discover(payload, approved_ids=APPROVED_FREE_MODELS)
+        return model_catalog.discover(payload, approved_ids=_approved_free_models())
     except Exception as exc:
         return {"error": type(exc).__name__, "discovered": [], "verified_free": [],
                 "compatible_available": [], "approved": [], "approved_executable": [],
-                "rejected": [], "missing_approved_ids": sorted(APPROVED_FREE_MODELS),
+                "rejected": [], "missing_approved_ids": sorted(_approved_free_models()),
                 "unverified_approved_ids": [], "free_router": None,
                 "approval_note": "Discovery unavailable; no model was approved or called.",
                 "free_router_note": ""}
@@ -763,6 +764,17 @@ def _model_discovery() -> dict:
 
 FREE_REGISTRY: FreeModelRegistry | None = None
 FREE_REGISTRY_LOCK = threading.Lock()
+
+
+def _approved_free_models() -> frozenset[str]:
+    """Current Architect-approved, verified-free roster from the live registry.
+
+    The import-time constant is only a display snapshot; a fresh install has no
+    registry file yet, so authorization must consult the registry itself.
+    """
+    global APPROVED_FREE_MODELS
+    APPROVED_FREE_MODELS = frozenset(_free_registry().approved_models())
+    return APPROVED_FREE_MODELS
 
 
 def _free_registry() -> FreeModelRegistry:
@@ -840,7 +852,7 @@ def _reason_detail(reason: str | None) -> str:
 def _provider_request_detailed(api_key: str, model: str, messages: list[dict], *,
                                max_tokens: int, timeout: int) -> dict:
     """One bounded OpenRouter request with strict per-request $0 verification."""
-    if model not in APPROVED_FREE_MODELS:
+    if model not in _approved_free_models():
         return {"content": None, "error": "no_approved_model", "usage": {}, "rate_limits": {}}
     # Revalidate the exact model ID and its current pricing immediately before
     # every request. A catalog failure here is fail-closed: no request is sent.
@@ -930,7 +942,7 @@ def _provider_request_detailed(api_key: str, model: str, messages: list[dict], *
 def _provider_request(api_key: str, model: str, message: str, *,
                       max_tokens: int, timeout: int) -> tuple[str | None, str | None]:
     """Compatibility wrapper: one message, no history."""
-    if model not in APPROVED_FREE_MODELS:
+    if model not in _approved_free_models():
         return None, "no_approved_model"
     messages = [{"role": "system", "content": intelligence.SYSTEM_PROMPT},
                 {"role": "user", "content": message}]
