@@ -420,6 +420,28 @@ table{min-width:640px}
    </div>
   </div>
 
+  <div class="section"><h2>Free Models Registry</h2><span class="sub">Discovery is not approval · strict $0 provider only</span></div>
+  <article class="card">
+   <div class="grid">
+    <div><div class="pool"><span class="pool-label">Discovered free</span><b id="frDiscovered" data-bind="frDiscovered">—</b></div>
+     <div class="pool"><span class="pool-label">Compatible / tested</span><b id="frCompatible" data-bind="frCompatible">—</b></div>
+     <div class="pool"><span class="pool-label">Architect-approved</span><b id="frApproved" data-bind="frApproved">—</b></div></div>
+    <div><div class="pool"><span class="pool-label">Available / unavailable</span><b id="frAvailable" data-bind="frAvailable">—</b></div>
+     <div class="pool"><span class="pool-label">Last refresh</span><b id="frLast" data-bind="frLast">—</b></div>
+     <div class="pool"><span class="pool-label">Next refresh</span><b id="frNext" data-bind="frNext">—</b></div></div>
+   </div>
+   <div class="actions" style="margin-top:12px">
+    <select id="frSelect" data-bind="frSelect" style="padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px Inter,sans-serif;max-width:100%"></select>
+    <button class="button" id="frRefresh" data-bind="frRefresh">Refresh Now</button>
+    <button class="button" id="frTest" data-bind="frTest">Test Model</button>
+    <button class="button" id="frApproveBtn" data-bind="frApproveBtn">Approve Model</button>
+    <button class="button" id="frRejectBtn" data-bind="frRejectBtn">Reject Model</button>
+    <button class="button" id="frDetails" data-bind="frDetails">View Model Details</button>
+   </div>
+   <div class="hint" id="frStatus" data-bind="frStatus" style="margin-top:10px">Registry state loads from the local backend. No inference is sent by discovery.</div>
+   <pre class="log" id="frDetail" data-bind="frDetail" style="max-height:200px">Select a model and choose View Model Details.</pre>
+  </article>
+
   <!-- SYSTEM VIEW -->
   <div class="view" id="view-system" data-bind="view-system">
    <div class="section"><h2>System health</h2><span class="sub">Service status and diagnostics</span></div>
@@ -890,9 +912,31 @@ $('pfSort').addEventListener('change',renderPortfolioTable);
 $('pfFilter').addEventListener('change',renderPortfolioTable);
 
 function intelMessage(message,ok){const e=$('intelConfigMessage');e.textContent=message;e.className='hint'+(ok?'':' warn')}
+let lastIntelConfig=null;
+function renderFreeRegistry(){
+ const reg=lastIntelConfig&&lastIntelConfig.free_registry;if(!reg)return;
+ setText('frDiscovered',reg.total_discovered||'—');
+ setText('frCompatible',(reg.compatible||0)+' / '+(reg.tested||0));
+ setText('frApproved',reg.approved||0);
+ setText('frAvailable',(reg.available||0)+' / '+(reg.unavailable||0));
+ setText('frLast',reg.last_refresh?new Date(reg.last_refresh*1000).toLocaleString():'—');
+ setText('frNext',reg.next_refresh?new Date(reg.next_refresh*1000).toLocaleString():'—');
+ const sel=$('frSelect');const prior=sel.value;sel.innerHTML='';
+ (reg.models||[]).forEach(m=>{const o=document.createElement('option');o.value=m.id;o.textContent=m.id+(m.approved?' [approved]':'');sel.appendChild(o)});
+ if(prior)sel.value=prior;
+ setText('frStatus',reg.stale?('Stale catalog — last refresh failed: '+(reg.refresh_error||'unknown')):'Catalog fresh · discovery does not grant approval');
+}
+async function freeRegistryAction(path,payload,label){
+ try{
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload||{})});
+  const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||d.detail||'Action failed');
+  notify(label+' completed');await loadIntelligenceConfig();
+ }catch(e){notify(label+' failed: '+e.message)}
+}
 async function loadIntelligenceConfig(){
  try{
   const r=await fetch('/api/intelligence/config');const d=await r.json();if(!r.ok)throw new Error(d.error||'Configuration request failed');
+  lastIntelConfig=d;renderFreeRegistry();
   setText('intelConfigured',d.configured?('Configured · '+d.credential_source):'Not configured');
   setClass('intelConfigured','pill '+(d.configured?'good':'warn'));
   setText('intelBackend',d.credential_backend==='secret-service'?'OS Secret Service':'Private 0600 file');
@@ -976,6 +1020,16 @@ $('labRun').addEventListener('click',()=>{
  setText('labResult','SCENARIO (not production): initial $'+size.toFixed(2)+' · DCA $'+dca.map(x=>x.toFixed(2)).join('/')+
   ' · ladder $'+ladder.toFixed(2)+' · VCAP candidate $'+vcap.toFixed(2)+' · derived ceiling $'+ceiling.toFixed(2)+
   ' · fee reserve $'+fee.toFixed(2)+' · 50-position INITIAL utilization '+util+'%. VCAP amounts remain unapproved.');
+});
+
+$('frRefresh').addEventListener('click',()=>freeRegistryAction('/api/intelligence/models/refresh',{},'Refresh'));
+$('frTest').addEventListener('click',()=>{const id=$('frSelect').value;if(!id){notify('Select a model first');return}freeRegistryAction('/api/intelligence/models/test',{model_id:id},'Test')});
+$('frApproveBtn').addEventListener('click',()=>{const id=$('frSelect').value;if(!id){notify('Select a model first');return}freeRegistryAction('/api/intelligence/models/approve',{model_id:id},'Approve')});
+$('frRejectBtn').addEventListener('click',()=>{const id=$('frSelect').value;if(!id){notify('Select a model first');return}freeRegistryAction('/api/intelligence/models/reject',{model_id:id,reason:'Architect rejection via desktop'},'Reject')});
+$('frDetails').addEventListener('click',()=>{
+ const id=$('frSelect').value;const reg=lastIntelConfig&&lastIntelConfig.free_registry;
+ const m=reg&&(reg.models||[]).find(x=>x.id===id);
+ setText('frDetail',m?JSON.stringify(m,null,2):'No model selected');
 });
 
 loadConversations().catch(e=>notify('Conversation history unavailable: '+e.message));

@@ -22,7 +22,8 @@ import subprocess
 import urllib.error
 import urllib.request
 
-from spectra_alpha2 import intelligence, model_catalog, portfolio
+from spectra_alpha2 import intelligence, model_catalog, model_tester, portfolio
+from spectra_alpha2.free_model_registry import FreeModelRegistry
 
 
 INSTALL_DIR = Path(os.environ.get("SPECTRA_ALPHA2_HOME", Path.home() / "SpectraFinance-Alpha2"))
@@ -479,7 +480,7 @@ def readiness_payload() -> dict:
         if "state improper" in str(exc).lower() or "not running" in str(exc).lower():
             core_status = "stopped"
     override = _load_intelligence_config()["manual_model_override"]
-    model = override or DEFAULT_MODEL
+    model = override or INTELLIGENCE_DEFAULT_MODEL
     model_error = _validate_model(model)
     key, _source = _read_api_key()
     has_key = bool(key)
@@ -526,13 +527,9 @@ def run_action(action: str) -> dict:
 
 
 # Approved free models only. No paid fallback. No surprise charges.
-APPROVED_FREE_MODELS = frozenset({
-    "meta-llama/llama-3.1-8b-instruct:free",
-    "meta-llama/llama-3.2-3b-instruct:free",
-    "google/gemma-2-9b-it:free",
-    "mistralai/mistral-7b-instruct:free",
-    "qwen/qwen-2.5-7b-instruct:free",
-})
+APPROVED_FREE_MODELS = frozenset(FreeModelRegistry().approved_models())
+INTELLIGENCE_DEFAULT_MODEL = (sorted(APPROVED_FREE_MODELS)[0] if APPROVED_FREE_MODELS
+                              else "google/gemma-4-31b-it:free")
 
 
 def _validate_model(model: str) -> str | None:
@@ -756,12 +753,25 @@ def _model_discovery() -> dict:
                 "free_router_note": ""}
 
 
+FREE_REGISTRY: FreeModelRegistry | None = None
+FREE_REGISTRY_LOCK = threading.Lock()
+
+
+def _free_registry() -> FreeModelRegistry:
+    global FREE_REGISTRY
+    with FREE_REGISTRY_LOCK:
+        if FREE_REGISTRY is None:
+            FREE_REGISTRY = FreeModelRegistry()
+            FREE_REGISTRY.refresh()
+        return FREE_REGISTRY
+
+
 def _orchestrator() -> "intelligence.IntelligenceOrchestrator":
     global ORCHESTRATOR
     with ORCHESTRATOR_LOCK:
         if ORCHESTRATOR is None:
             ORCHESTRATOR = intelligence.IntelligenceOrchestrator(
-                approved_models=APPROVED_FREE_MODELS,
+                approved_models=frozenset(_free_registry().approved_models()),
                 metadata_loader=_openrouter_models,
                 request_fn=_provider_request_detailed,
                 metrics_path=INTELLIGENCE_DIR / "intelligence_metrics.json",
@@ -795,6 +805,7 @@ def intelligence_config_payload() -> dict:
         "approved_pool": pool,
         "available_approved_models": [m["id"] for m in pool],
         "discovery": _model_discovery(),
+        "free_registry": _free_registry().audit(),
         "discovered_unapproved": trace.get("discovered_unapproved") or [],
         "unavailable_or_unverified": trace.get("unavailable_or_unverified_approved") or [],
         "context": last.get("context") or {},
@@ -1071,6 +1082,49 @@ class DesktopHandler(BaseHTTPRequestHandler):
             self._json(400, {"error": "JSON object required"})
             return
         route = self.path
+        global APPROVED_FREE_MODELS
+        if route == "/api/intelligence/models/refresh":
+            outcome = _free_registry().refresh(force=True)
+            result = {"ok": bool(outcome.get("refreshed")), "detail": outcome,
+                      "audit": _free_registry().audit()}
+            APPROVED_FREE_MODELS = frozenset(_free_registry().approved_models())
+            self._json(200 if result["ok"] else 502, result)
+            return
+        if route in {"/api/intelligence/models/approve", "/api/intelligence/models/reject"}:
+            model_id = str(payload.get("model_id") or "").strip()
+            try:
+                if route.endswith("approve"):
+                    result = {"ok": True, "detail": _free_registry().approve(model_id)}
+                else:
+                    result = {"ok": True, "detail": _free_registry().reject(
+                        model_id, str(payload.get("reason") or "Architect rejection"))}
+                APPROVED_FREE_MODELS = frozenset(_free_registry().approved_models())
+            except ValueError as exc:
+                self._json(400, {"ok": False, "error": str(exc)[:300]})
+                return
+            ORCHESTRATOR = None
+            self._json(200, result)
+            return
+        if route == "/api/intelligence/models/test":
+            model_id = str(payload.get("model_id") or "").strip()
+            key, _source = _read_api_key()
+            if not key:
+                self._json(502, {"ok": False, "error": "No configured credential for testing"})
+                return
+            tasks = ["basic", "reasoning", "structured", "tools"]
+            results = []
+            score = 0
+            for task in tasks:
+                try:
+                    outcome = model_tester.run_test(model_id, key, task=task)
+                    results.append(outcome)
+                    score += 25
+                except Exception as exc:
+                    results.append({"task": task, "ok": False, "error": type(exc).__name__ + ": " + str(exc)[:200]})
+            _free_registry().record_test(model_id, results, score)
+            ORCHESTRATOR = None
+            self._json(200 if score else 502, {"ok": score > 0, "results": results, "score": score})
+            return
         if route == "/api/intelligence/api-key":
             result = _save_api_key(str(payload.get("api_key", "")))
         elif route == "/api/intelligence/api-key/remove":
