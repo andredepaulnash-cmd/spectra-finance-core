@@ -22,7 +22,7 @@ import subprocess
 import urllib.error
 import urllib.request
 
-from spectra_alpha2 import intelligence, portfolio
+from spectra_alpha2 import intelligence, model_catalog, portfolio
 
 
 INSTALL_DIR = Path(os.environ.get("SPECTRA_ALPHA2_HOME", Path.home() / "SpectraFinance-Alpha2"))
@@ -742,6 +742,20 @@ def _openrouter_models() -> dict:
     return payload
 
 
+def _model_discovery() -> dict:
+    """Read-only catalog classification; never sends inference requests."""
+    try:
+        payload = _openrouter_models()
+        return model_catalog.discover(payload, approved_ids=APPROVED_FREE_MODELS)
+    except Exception as exc:
+        return {"error": type(exc).__name__, "discovered": [], "verified_free": [],
+                "compatible_available": [], "approved": [], "approved_executable": [],
+                "rejected": [], "missing_approved_ids": sorted(APPROVED_FREE_MODELS),
+                "unverified_approved_ids": [], "free_router": None,
+                "approval_note": "Discovery unavailable; no model was approved or called.",
+                "free_router_note": ""}
+
+
 def _orchestrator() -> "intelligence.IntelligenceOrchestrator":
     global ORCHESTRATOR
     with ORCHESTRATOR_LOCK:
@@ -780,6 +794,7 @@ def intelligence_config_payload() -> dict:
         "selection_explanation": last.get("why") or [],
         "approved_pool": pool,
         "available_approved_models": [m["id"] for m in pool],
+        "discovery": _model_discovery(),
         "discovered_unapproved": trace.get("discovered_unapproved") or [],
         "unavailable_or_unverified": trace.get("unavailable_or_unverified_approved") or [],
         "context": last.get("context") or {},

@@ -560,6 +560,14 @@ table{min-width:640px}
     <div class="hint" style="margin-top:10px">Approved, verified-free models (adding candidates requires explicit Architect approval):</div>
     <ul id="approvedModels" data-bind="approvedModels" style="margin:6px 0 0 18px;font-size:11px;color:var(--muted);line-height:1.7"></ul>
     <div class="hint" id="catalogNote" data-bind="catalogNote" style="margin-top:8px"></div>
+    <div class="section" style="margin-top:14px"><h2>OpenRouter catalog verification</h2><span class="sub">Read-only · no inference requests · discovery is not approval</span></div>
+    <div class="pool"><span class="pool-label">Discovered candidates</span><b id="discCount" data-bind="discCount">—</b></div>
+    <div class="pool"><span class="pool-label">Verified $0 candidates</span><b id="verifiedCount" data-bind="verifiedCount">—</b></div>
+    <div class="pool"><span class="pool-label">Compatible &amp; available</span><b id="compatCount" data-bind="compatCount">—</b></div>
+    <div class="pool"><span class="pool-label">Architect-approved / executable</span><b id="approvedCount" data-bind="approvedCount">—</b></div>
+    <div class="pool"><span class="pool-label">Rejected</span><b id="rejectedCount" data-bind="rejectedCount">—</b></div>
+    <div class="hint" id="catalogStates" data-bind="catalogStates" style="margin-top:8px">Discovery does not approve models. No paid fallback is permitted.</div>
+    <div class="hint" id="freeRouterNote" data-bind="freeRouterNote" style="margin-top:8px"></div>
    </article>
 
    <div class="section"><h2>First-run readiness</h2><span class="sub">Guided setup and system preparation</span></div>
@@ -908,6 +916,16 @@ async function loadIntelligenceConfig(){
   if((d.unavailable_or_unverified||[]).length)notes.push('Unverified/unavailable approved IDs: '+d.unavailable_or_unverified.join(', '));
   if((d.discovered_unapproved||[]).length)notes.push((d.discovered_unapproved||[]).length+' free candidates discovered but NOT approved for execution.');
   setText('catalogNote',notes.join(' · ')||'Pricing verified from live provider metadata before execution.');
+  const disc=d.discovery||{};
+  setText('discCount',(disc.discovered||[]).length||'—');
+  setText('verifiedCount',(disc.verified_free||[]).length||'—');
+  setText('compatCount',(disc.compatible_available||[]).length||'—');
+  setText('approvedCount',((disc.approved||[]).length)+' / '+((disc.approved_executable||[]).length));
+  setText('rejectedCount',(disc.rejected||[]).length||'—');
+  const topReject=(disc.rejected||[]).slice(0,5).map(m=>m.id+': '+(m.reasons||[]).join(',')).join(' · ');
+  setText('catalogStates',(disc.approval_note||'')+(topReject?' · Rejected: '+topReject:''));
+  setText('freeRouterNote',disc.free_router_note||'');
+
  }catch(e){intelMessage('Configuration unavailable: '+e.message,false)}
 }
 async function postIntel(path,body,onDone){
