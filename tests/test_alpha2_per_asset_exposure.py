@@ -61,11 +61,11 @@ class PerAssetExposureTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_max_asset_gross_is_1000_and_validate_asset_exposure(self):
-        self.assertEqual(MAX_ASSET_GROSS_NOTIONAL, Decimal("1000"))
-        self.assertEqual(validate_asset_exposure(Decimal("970"), Decimal("30")), Decimal("1000"))
+    def test_approved_fee_inclusive_ceiling_and_validate_asset_exposure(self):
+        self.assertEqual(MAX_ASSET_GROSS_NOTIONAL, Decimal("1686.72"))
+        self.assertEqual(validate_asset_exposure(Decimal("1656.72"), Decimal("30")), Decimal("1686.72"))
         with self.assertRaises(ValueError):
-            validate_asset_exposure(Decimal("970"), Decimal("30.01"))
+            validate_asset_exposure(Decimal("1656.72"), Decimal("30.01"))
 
     def test_initial_30_counts_against_ceiling_without_double_count_and_fee_excluded(self):
         auth=reserve(self.gov, "p1")
@@ -85,10 +85,10 @@ class PerAssetExposureTests(unittest.TestCase):
         self.assertEqual(outstanding(self.gov), Decimal("30"))
         self.assertEqual(self.gov.snapshot()["open_positions"],1)
 
-    def test_proposed_authorization_exceeding_1000_rejected(self):
+    def test_proposed_authorization_exceeding_approved_ceiling_rejected(self):
         # Use shared validator on actual outstanding + proposed gross; fee reserve excluded.
         with self.assertRaises(ValueError):
-            validate_asset_exposure(Decimal("999"), Decimal("30"))  # 1029 > 1000
+            validate_asset_exposure(Decimal("1680"), Decimal("30"))  # 1710 > 1686.72
         # one active per asset still fails closed; per-asset check does not weaken it
         make_open(self.gov, "p1")
         with self.assertRaises(CapitalDenied):

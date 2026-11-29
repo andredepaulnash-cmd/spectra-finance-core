@@ -134,6 +134,19 @@ class PortfolioIntegrityTests(unittest.TestCase):
         self.assertEqual(result["rows"][0]["state"], "closed")
         self.assertEqual(result["rows"][1]["state"], "open_filled")
 
+    def test_recovery_steps_stored_as_action_type_are_serialized(self):
+        ledger = snapshot([lot()], steps=[{
+            "position_id": "P1", "step_id": "DCA_1", "action_type": "DCA",
+            "status": "FILLED", "reservation_id": "R1", "drawdown": "-0.0177", "updated_at": 0,
+        }])
+        with patch.object(desktop, "_ledger_snapshot", return_value=ledger), \
+             patch.object(desktop, "_market_tickers", return_value={"AAA-USD": {"price": 120, "timestamp": NOW}}), \
+             patch.object(desktop, "_connector_orders", return_value=[]):
+            result = desktop.portfolio_payload()
+        self.assertEqual(result["rows"][0]["dca_steps_completed"], ["DCA_1"])
+        self.assertEqual(result["rows"][0]["vcap_stage"], "DCA")
+        self.assertEqual(result["rows"][0]["governor_reason"], "authorized")
+
     def test_persistence_across_restart_like_reload(self):
         lots = [lot(filled_quantity="10", remaining_quantity="10",
                     gross_buy_notional="1000", buy_fee_quote="4",

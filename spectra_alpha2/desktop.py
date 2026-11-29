@@ -389,7 +389,11 @@ def portfolio_payload() -> dict:
         ledger["lots"], ledger["positions"], ledger["reservations"], tickers)
     steps_by_position: dict[str, list[dict]] = {}
     for step in ledger.get("steps", []):
-        steps_by_position.setdefault(str(step.get("position_id")), []).append(step)
+        # The durable recovery table stores the stage as action_type; older
+        # fixtures/payloads may supply stage directly. Normalize at the boundary.
+        item = dict(step)
+        item["stage"] = str(step.get("stage") or step.get("action_type") or "")
+        steps_by_position.setdefault(str(step.get("position_id")), []).append(item)
     shards_by_position: dict[str, list[dict]] = {}
     for shard in ledger.get("shards", []):
         shards_by_position.setdefault(str(shard.get("position_id")), []).append(shard)

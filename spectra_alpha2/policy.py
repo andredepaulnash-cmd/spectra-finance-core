@@ -20,7 +20,7 @@ INITIAL_TARGET_POSITIONS = 50
 # Maximum new positions admitted per cycle; default and upper bound are both 10.
 MAX_NEW_POSITIONS_PER_CYCLE = 10
 INITIAL_ENTRY_NOTIONAL = Decimal("30")
-MAX_ASSET_GROSS_NOTIONAL = Decimal("1000")
+MAX_ASSET_GROSS_NOTIONAL = Decimal("1686.72")  # (30 + 450 DCA + 1200 VCAP) * 1.004 buy fee
 BUY_FEE_RATE = Decimal("0.004")
 SELL_FEE_RATE = Decimal("0.004")
 NET_TAKE_PROFIT_RATE = Decimal("0.0174")

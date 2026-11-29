@@ -93,8 +93,8 @@ def test_exact_schedule_amounts_and_ceiling_mapping():
     assert ceiling["vcap_gross_verified"] == "400"
     assert ceiling["theoretical_strategy_gross"] == "880"
     assert ceiling["fee_inclusive_strategy_max"] == "883.520"
-    assert ceiling["hard_governor_ceiling"] == "1000"
-    assert ceiling["operative_ceiling"] == "1000"
+    assert ceiling["hard_governor_ceiling"] == "1686.72"
+    assert ceiling["operative_ceiling"] == "1686.72"
     assert ceiling["strategy_fits_hard_ceiling"] is True
     assert ceiling["provisional_1400_verified"] is False
     assert drawdown(Decimal("100"), Decimal("76")) == Decimal("-0.24")
@@ -105,7 +105,7 @@ def test_governor_ceiling_counts_reservations_fills_fees_and_restart(tmp_path):
     gov = new_gov(tmp_path, policy)
     pid = open_initial(gov)
     assert gov._asset_outstanding_gross  # real enforcement helper exists
-    # Run the complete approved ladder and verify an extra demand breaches the $1,000 ceiling.
+    # Run the ladder and verify an extra demand breaches the approved fee-inclusive ceiling.
     for step in policy.steps:
         auth = settle_step(gov, pid, step, step_price(step.threshold))
         if step.step_id == "DCA_1":
@@ -117,16 +117,16 @@ def test_governor_ceiling_counts_reservations_fills_fees_and_restart(tmp_path):
                     position_id=pid, action_id="DCA_1", gross_notional=Decimal("30"),
                     current_price=step_price(step.threshold),
                     idempotency_key="step-" + pid + "-DCA_1", action_type="DCA")
-    # With VCAP unverified the operative ceiling stays $1,000; a demand above it is denied.
-    huge = RecoveryStep("HUGE", "DCA", Decimal("-0.0177"), Decimal("990"), "test-only oversized step")
+    # The approved fee-inclusive ceiling is $1,686.72; a demand above it is denied.
+    huge = RecoveryStep("HUGE", "DCA", Decimal("-0.0177"), Decimal("1700"), "test-only oversized step")
     incomplete = RecoveryPolicy(enabled=True, steps=(huge,) + tuple(
         RecoveryStep(s.step_id, s.stage, s.threshold, None, s.description)
         for s in policy.steps if s.stage != "DCA"), source="test-incomplete")
-    assert combined_exposure_ceiling(incomplete)["operative_ceiling"] == "1000"
+    assert combined_exposure_ceiling(incomplete)["operative_ceiling"] == "1686.72"
     gov2 = new_gov(tmp_path, incomplete)
     pid2 = open_initial(gov2)
     with pytest.raises(CapitalDenied, match="per-asset combined exposure ceiling exceeded"):
-        gov2.reserve_addition(position_id=pid2, action_id="HUGE", gross_notional=Decimal("990"),
+        gov2.reserve_addition(position_id=pid2, action_id="HUGE", gross_notional=Decimal("1700"),
                               current_price=step_price(Decimal("-0.0177")),
                               idempotency_key="huge-" + pid2, action_type="DCA")
 

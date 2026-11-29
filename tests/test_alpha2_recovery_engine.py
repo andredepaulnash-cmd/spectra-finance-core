@@ -40,7 +40,11 @@ def approved_policy(*, enabled=True):
 
 
 def unapproved_policy():
-    return RecoveryPolicy(enabled=True, steps=default_steps(), source="built-in-thresholds")
+    # DCA approved, VCAP amounts intentionally absent: fail-closed VCAP path.
+    steps = tuple(RecoveryStep(s.step_id, s.stage, s.threshold,
+                               s.gross_notional if s.stage == "DCA" else None, s.description)
+                  for s in default_steps())
+    return RecoveryPolicy(enabled=True, steps=steps, source="built-in-thresholds")
 
 
 def position(dd_price=Decimal("97"), *, asset="AAA-USD", reference=Decimal("100")):
@@ -245,7 +249,7 @@ def test_desktop_responsive_layout_source_checks():
 
 
 def test_per_asset_exposure_ceiling_blocks_recovery():
-    steps = tuple(RecoveryStep(s.step_id, s.stage, s.threshold, Decimal("1000"), s.description)
+    steps = tuple(RecoveryStep(s.step_id, s.stage, s.threshold, Decimal("1700"), s.description)
                   for s in default_steps())
     policy = RecoveryPolicy(enabled=True, steps=steps)
     result = plan(position(Decimal("92.2")), lots(), [], [], Decimal("92.2"),
@@ -322,8 +326,8 @@ def test_combined_exposure_ceiling_never_hardcodes_unverified_1400():
     ceiling = a["exposure_ceiling"]
     assert ceiling["dca_gross"] == "450"
     assert ceiling["vcap_gross_verified"] == "0"
-    assert ceiling["hard_governor_ceiling"] == "1000"
-    assert ceiling["operative_ceiling"] == "1000"
+    assert ceiling["hard_governor_ceiling"] == "1686.72"
+    assert ceiling["operative_ceiling"] == "1686.72"
     assert ceiling["provisional_1400_verified"] is False
     verified_amounts = dict(AMOUNTS)
     for step in ("VCAP_1", "FAT1_2", "SKINNY_1", "SKINNY_END", "FAT2_1"):
@@ -332,7 +336,7 @@ def test_combined_exposure_ceiling_never_hardcodes_unverified_1400():
                                     Decimal(verified_amounts[s.step_id]), s.description)
                        for s in default_steps())
     full = RecoveryPolicy(enabled=True, steps=full_steps)
-    assert full.audit()["exposure_ceiling"]["hard_governor_ceiling"] == "1000"
+    assert full.audit()["exposure_ceiling"]["hard_governor_ceiling"] == "1686.72"
 
 
 def test_dca_and_vcap_are_independently_gated(tmp_path):

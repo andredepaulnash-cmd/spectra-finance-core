@@ -46,10 +46,10 @@ class Alpha2PolicyTests(unittest.TestCase):
 
     def test_initial_entry_and_per_asset_cap(self):
         self.assertEqual(INITIAL_ENTRY_NOTIONAL,Decimal("30"))
-        self.assertEqual(MAX_ASSET_GROSS_NOTIONAL,Decimal("1000"))
-        self.assertEqual(validate_asset_exposure(Decimal("970"),Decimal("30")),Decimal("1000"))
+        self.assertEqual(MAX_ASSET_GROSS_NOTIONAL,Decimal("1686.72"))
+        self.assertEqual(validate_asset_exposure(Decimal("1656.72"),Decimal("30")),Decimal("1686.72"))
         with self.assertRaises(ValueError):
-            validate_asset_exposure(Decimal("970"),Decimal("30.01"))
+            validate_asset_exposure(Decimal("1656.72"),Decimal("30.01"))
 
 
 if __name__ == "__main__":

@@ -137,17 +137,17 @@ def test_hard_ceiling_is_never_raised_by_policy(tmp_path):
     p = policy_for("proposed_920")
     c = combined_exposure_ceiling(p)
     assert c["theoretical_strategy_gross"] == "1400"
-    assert c["hard_governor_ceiling"] == "1000"
-    assert c["operative_ceiling"] == "1000"
-    assert c["strategy_fits_hard_ceiling"] is False
+    assert c["hard_governor_ceiling"] == "1686.72"
+    assert c["operative_ceiling"] == "1686.72"
+    assert c["strategy_fits_hard_ceiling"] is True
     gov = gov_at(tmp_path, p)
     pid, auth = initial(gov)
     fill(gov, auth, [evidence("init-complete", Decimal("0.3"), Decimal("100"))], final=True)
-    huge = RecoveryStep("HUGE", "DCA", Decimal("-0.0177"), Decimal("990"), "test-only")
+    huge = RecoveryStep("HUGE", "DCA", Decimal("-0.0177"), Decimal("1700"), "test-only")
     over = RecoveryPolicy(enabled=True, steps=(huge,), source="test-over")
     gov.recovery_policy = over
     with pytest.raises(CapitalDenied, match="per-asset combined exposure ceiling exceeded"):
-        gov.reserve_addition(position_id=pid, action_id="HUGE", gross_notional=Decimal("990"),
+        gov.reserve_addition(position_id=pid, action_id="HUGE", gross_notional=Decimal("1700"),
                              current_price=Decimal("98.2"), idempotency_key="huge", action_type="DCA")
 
 

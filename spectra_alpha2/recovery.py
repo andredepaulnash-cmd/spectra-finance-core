@@ -25,7 +25,10 @@ DCA_MULTIPLIERS = (Decimal("1"), Decimal("2"), Decimal("4"), Decimal("8"))
 VCAP_THRESHOLDS = (Decimal("-0.0777"), Decimal("-0.0974"), Decimal("-0.1174"),
                    Decimal("-0.1777"), Decimal("-0.1777"))
 VCAP_STEP_IDS = ("VCAP_1", "FAT1_2", "SKINNY_1", "SKINNY_END", "FAT2_1")
-# Candidate schedules for comparison only. None is historically approved.
+# Architect-approved aggressive VCAP schedule, in VCAP_STEP_IDS order.
+# Total VCAP = 120 + 180 + 240 + 300 + 360 = 1,200 gross.
+APPROVED_VCAP_GROSS = tuple(Decimal(v) for v in ("120", "180", "240", "300", "360"))
+# Candidate schedules for comparison only (not executable policy).
 CANDIDATE_VCAP_SCHEDULES = {
     "conservative_400": ("80", "80", "80", "80", "80"),
     "doubling_900": ("60", "120", "180", "240", "300"),
@@ -60,7 +63,9 @@ class RecoveryPolicy:
     @classmethod
     def from_environment(cls, env: dict[str, str] | None = None) -> "RecoveryPolicy":
         env = os.environ if env is None else env
-        enabled = str(env.get("SPECTRA_RECOVERY_ENABLED", "")).strip().lower() == "true"
+        # Architect-approved paper policy is active by default; an explicit
+        # false disables it. Paper-only execution remains separately enforced.
+        enabled = str(env.get("SPECTRA_RECOVERY_ENABLED", "true")).strip().lower() != "false"
         path = str(env.get("SPECTRA_RECOVERY_POLICY_FILE", "")).strip()
         raw_initial = str(env.get("SPECTRA_INITIAL_ENTRY_GROSS", str(INITIAL_ENTRY_NOTIONAL))).strip()
         try:
@@ -124,12 +129,16 @@ def default_steps(initial: Decimal | None = None) -> tuple[RecoveryStep, ...]:
         RecoveryStep("DCA_%d" % (i + 1), "DCA", threshold, initial * multiplier,
                      descriptions[i])
         for i, (threshold, multiplier) in enumerate(zip(DCA_THRESHOLDS, DCA_MULTIPLIERS)))
-    vcap = (
-        RecoveryStep("VCAP_1", "VCAP", VCAP_THRESHOLDS[0], None, "VCAP entry / FAT 1 start"),
-        RecoveryStep("FAT1_2", "FAT1", VCAP_THRESHOLDS[1], None, "FAT 1 next threshold"),
-        RecoveryStep("SKINNY_1", "SKINNY", VCAP_THRESHOLDS[2], None, "SKINNY stage start"),
-        RecoveryStep("SKINNY_END", "SKINNY", VCAP_THRESHOLDS[3], None, "SKINNY stage end / FAT 2 start"),
-        RecoveryStep("FAT2_1", "FAT2", VCAP_THRESHOLDS[4], None, "FAT 2 stage"),
+    vcap = tuple(
+        RecoveryStep(step_id, stage, threshold, amount, description)
+        for step_id, stage, threshold, amount, description in zip(
+            VCAP_STEP_IDS,
+            ("VCAP", "FAT1", "SKINNY", "SKINNY", "FAT2"),
+            VCAP_THRESHOLDS,
+            APPROVED_VCAP_GROSS,
+            ("VCAP entry / FAT 1 start", "FAT 1 next threshold", "SKINNY stage start",
+             "SKINNY stage end / FAT 2 start", "FAT 2 stage"),
+        )
     )
     return dca + vcap
 
@@ -142,8 +151,8 @@ def pool_for_stage(stage: str) -> str:
 def combined_exposure_ceiling(policy: RecoveryPolicy) -> dict:
     """Derive the per-asset authorization ceiling from approved amounts only.
 
-    The provisional $1,400 figure is reported only when the $920 VCAP schedule
-    has been verified and approved. Unverified amounts never enter the ceiling.
+    The approved ladder is $30 initial + $450 DCA + $1,200 VCAP = $1,680 gross,
+    plus the configured 0.40% buy fee = $1,686.72 fee-inclusive ceiling.
     """
     dca_gross = sum((step.gross_notional for step in policy.steps
                      if step.stage == "DCA" and step.gross_notional), ZERO)

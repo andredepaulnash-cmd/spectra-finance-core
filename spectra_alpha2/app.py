@@ -19,6 +19,7 @@ from .historical_quarantine import HistoricalReconciliationQuarantine
 from .governor import CapitalGovernor
 from .market_data import HummingbotPaperDataClient, ResearchScanner
 from .supervisor import PortfolioSupervisor
+from .recovery import RecoveryEngine
 
 
 logging.basicConfig(
@@ -77,6 +78,10 @@ def build_runtime():
         environment=environment,
         historical_quarantine=historical_quarantine,
     )
+    recovery_engine=RecoveryEngine(
+        governor, execution, policy=config.recovery_policy,
+        max_slippage_fraction=config.max_slippage_fraction,
+    )
     supervisor=PortfolioSupervisor(
         governor,scanner,CondorAnalyzer(),execution,
         target_positions=config.target_positions,
@@ -86,6 +91,7 @@ def build_runtime():
         pause_new_admissions=config.pause_new_admissions,
         admission_pause_reason=config.admission_pause_reason,
         reconcile_timeout_seconds=config.reconcile_timeout_seconds,
+        recovery_engine=recovery_engine,
     )
     return config,governor,data_client,execution,supervisor
 
