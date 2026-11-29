@@ -15,11 +15,40 @@ STALE_SECONDS = 120.0
 PRICE_TOLERANCE = Decimal("0.0000000001")
 
 
+class PortfolioDataError(ValueError):
+    """A persisted financial value is invalid; never silently zero it."""
+
+
 def dec(value: Any) -> Decimal:
+    """Best-effort conversion for display/market values only.
+
+    Ledger financial fields use strict_dec() instead; malformed persisted
+    records must produce a traceable data-integrity error, not a zero.
+    """
     try:
         return Decimal(str(value if value is not None else "0"))
     except (InvalidOperation, ValueError, TypeError):
         return ZERO
+
+
+def strict_dec(value: Any, field: str, *, lot_id: str = "") -> Decimal:
+    """Validate a persisted financial value as an exact, finite Decimal.
+
+    Missing optional values are a legitimate zero; non-empty malformed values
+    are a data-integrity error and are never coerced to zero.
+    """
+    if value is None or value == "":
+        return ZERO
+    if isinstance(value, bool):
+        raise PortfolioDataError("invalid %s for %s: boolean is not a financial value" % (field, lot_id))
+    text = value if isinstance(value, str) else str(value)
+    try:
+        parsed = Decimal(text)
+    except (InvalidOperation, ValueError, TypeError) as exc:
+        raise PortfolioDataError("invalid %s for %s: %r" % (field, lot_id, text[:80])) from exc
+    if not parsed.is_finite():
+        raise PortfolioDataError("non-finite %s for %s: %r" % (field, lot_id, text[:80]))
+    return parsed
 
 
 def fmt(value: Decimal | None, places: int = 8) -> str:
@@ -65,19 +94,23 @@ def build_rows(lots: list[dict], positions: dict[str, dict], reservations: dict[
     rows: list[dict] = []
     for lot in lots:
         asset = str(lot.get("asset_id") or "unknown")
+        lot_id = str(lot.get("lot_id") or "unknown")
         position = positions.get(str(lot.get("position_id") or ""), {})
         reservation = reservations.get(str(lot.get("reservation_id") or ""), {})
-        filled = dec(lot.get("filled_quantity"))
-        remaining = dec(lot.get("remaining_quantity"))
+        def field(name: str) -> Decimal:
+            return strict_dec(lot.get(name), name, lot_id=lot_id)
+        filled = field("filled_quantity")
+        remaining = field("remaining_quantity")
         held = remaining if remaining > 0 else ZERO
-        gross_buy = dec(lot.get("gross_buy_notional"))
-        buy_fee = dec(lot.get("buy_fee_quote"))
-        basis = dec(lot.get("remaining_cost_basis_quote"))
+        gross_buy = field("gross_buy_notional")
+        buy_fee = field("buy_fee_quote")
+        basis = field("remaining_cost_basis_quote")
         if basis <= 0 and held > 0:
             basis = gross_buy + buy_fee  # conservative fee-inclusive fallback
-        reserved_exit = dec(lot.get("reserved_exit_quantity"))
-        sell_fee = dec(lot.get("sell_fee_quote"))
-        realized = dec(lot.get("realized_pnl_quote"))
+        reserved_exit = field("reserved_exit_quantity")
+        sell_fee = field("sell_fee_quote")
+        realized = field("realized_pnl_quote")
+        gross_sell = field("gross_sell_proceeds")
         status = str(position.get("status") or "UNKNOWN")
         manual_review = bool(position.get("manual_review_required"))
         exception = bool(reservation.get("reconciliation_exception"))
@@ -98,11 +131,8 @@ def build_rows(lots: list[dict], positions: dict[str, dict], reservations: dict[
         reference = position.get("reference_price")
         drawdown = None
         if price is not None and reference is not None:
-            try:
-                ref_dec = Decimal(str(reference))
-                drawdown = (price / ref_dec - Decimal("1")) if ref_dec > 0 else None
-            except (ValueError, ArithmeticError):
-                drawdown = None
+            ref_dec = strict_dec(reference, "reference_price", lot_id=lot_id)
+            drawdown = (price / ref_dec - Decimal("1")) if ref_dec > 0 else None
         fresh = held > 0 and availability == "fresh"
         stale = held > 0 and availability == "stale"
         if stale and state in {"open_filled", "pending_exit"}:
@@ -135,14 +165,15 @@ def build_rows(lots: list[dict], positions: dict[str, dict], reservations: dict[
             "gross_buy_notional": fmt(gross_buy, 8),
             "buy_fee": fmt(buy_fee, 8),
             "reserved_exit_quantity": fmt(reserved_exit, 10),
-            "gross_sell_proceeds": fmt(dec(lot.get("gross_sell_proceeds")), 8),
+            "gross_sell_proceeds": fmt(gross_sell, 8),
             "sell_fee": fmt(sell_fee, 8),
             "realized_pnl": fmt(realized, 8),
             "market_value": fmt(market_value, 8),
             "unrealized_net": fmt(net_pnl, 8),
             "unrealized_gross": fmt(gross_pnl, 8),
             "pnl_percent": pct(pnl_pct),
-            "reference_price": fmt(dec(reference), 10) if reference is not None else "—",
+            "reference_price": fmt(strict_dec(reference, "reference_price", lot_id=lot_id), 10)
+            if reference is not None else "—",
             "drawdown_percent": pct(drawdown),
             "numeric": {
                 "drawdown": float(drawdown) if drawdown is not None else None,
@@ -154,6 +185,7 @@ def build_rows(lots: list[dict], positions: dict[str, dict], reservations: dict[
             },
             "_net": net_pnl, "_gross": gross_pnl, "_basis": basis,
             "_value": market_value, "_pct": pnl_pct, "_held": held,
+            "_realized": realized, "_buy_fee": buy_fee, "_sell_fee": sell_fee,
         })
     rows.sort(key=lambda row: row["asset"])
     return rows
@@ -168,9 +200,11 @@ def summarize(rows: list[dict]) -> dict:
     value = sum((r["_value"] for r in priced), ZERO)
     net = sum((r["_net"] for r in priced), ZERO)
     gross = sum((r["_gross"] for r in priced), ZERO)
-    realized = sum((dec(r["realized_pnl"]) for r in rows), ZERO)
-    buy_fees = sum((dec(r["buy_fee"]) for r in rows), ZERO)
-    sell_fees = sum((dec(r["sell_fee"]) for r in rows), ZERO)
+    # Aggregate the exact Decimals captured from the ledger. The formatted
+    # display strings must never be parsed back as money (they contain commas).
+    realized = sum((r["_realized"] for r in rows), ZERO)
+    buy_fees = sum((r["_buy_fee"] for r in rows), ZERO)
+    sell_fees = sum((r["_sell_fee"] for r in rows), ZERO)
     total_fees = buy_fees + sell_fees
     gains = [r for r in priced if r["_net"] > PRICE_TOLERANCE]
     losses = [r for r in priced if r["_net"] < -PRICE_TOLERANCE]
@@ -180,7 +214,7 @@ def summarize(rows: list[dict]) -> dict:
         "market_value": fmt(value, 8),
         "unrealized_net": fmt(net, 8),
         "unrealized_gross": fmt(gross, 8),
-        "unrealized_percent": pct(net / invested if invested > 0 else None),
+        "unrealized_percent": pct(net / invested if priced and invested > 0 else None),
         "realized": fmt(realized, 8),
         "total_fees": fmt(total_fees, 8),
         "profitable_count": len(gains),
@@ -194,5 +228,5 @@ def summarize(rows: list[dict]) -> dict:
         "stale_count": len([r for r in rows if r["price_availability"] == "stale"]),
         "indicator": "profit" if net > PRICE_TOLERANCE else ("loss" if net < -PRICE_TOLERANCE else "neutral"),
         "numeric": {"net": float(net), "value": float(value), "invested": float(invested)},
-        "_net": net,
+        "_net": net, "_invested": invested, "_value": value,
     }

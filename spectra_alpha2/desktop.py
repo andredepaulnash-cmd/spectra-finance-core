@@ -352,6 +352,15 @@ def _connector_orders() -> list[dict]:
         return []
 
 
+def _portfolio_concentration(summary: dict) -> str:
+    """Exact Decimal ratio from authoritative totals, never display strings."""
+    invested = portfolio.strict_dec(summary.get("_invested"), "invested cost basis")
+    value = portfolio.strict_dec(summary.get("_value"), "market value")
+    if value <= 0:
+        return "0"
+    return str(invested / value)
+
+
 def portfolio_payload() -> dict:
     """Read-only portfolio valuation with explicit data-quality states."""
     errors = []
@@ -424,8 +433,7 @@ def portfolio_payload() -> dict:
         "realized": summary["realized"],
         "capital_recycled": str(next((pool["recovered"] for pool in ledger["pools"]
                                       if pool["pool_id"] == "INITIAL"), "0")),
-        "concentration": str(Decimal(summary["invested_cost_basis"]) / Decimal(summary["market_value"])
-                             if Decimal(summary["market_value"]) > 0 else Decimal("0")),
+        "concentration": _portfolio_concentration(summary),
         "positions_at_recovery_stage": stage_counts,
     }
     return {
@@ -1016,6 +1024,9 @@ class DesktopHandler(BaseHTTPRequestHandler):
         elif self.path == "/api/portfolio":
             try:
                 self._json(200, portfolio_payload())
+            except portfolio.PortfolioDataError as exc:
+                self._json(503, {"error": "PORTFOLIO_DATA_INTEGRITY: " + str(exc)[:450],
+                                 "data_integrity": True, "rows": [], "summary": {}})
             except Exception as exc:
                 self._json(503, {"error": str(exc)[:500], "rows": [], "summary": {}})
         elif self.path == "/api/intelligence/config":

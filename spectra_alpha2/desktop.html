@@ -1178,7 +1178,7 @@ function showPositionDetail(lotId){
 }
 async function refreshPortfolio(){
  try{
-  const r=await fetch('/api/portfolio',{cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Portfolio request failed');
+  const r=await fetch('/api/portfolio',{cache:'no-store'});const d=await r.json();if(!r.ok){const err=new Error(d.error||'Portfolio request failed');err.dataIntegrity=!!d.data_integrity;throw err}
   portfolioRows=d.rows||[];portfolioEvents=d.events||[];lastPortfolio=d;const s=d.summary||{};
   setText('pfInvested',s.invested_cost_basis||'—');setText('pfValue',s.market_value||'—');
   setText('pfNet',s.unrealized_net||'—');setClass('pfNet',PNL_CLASS(s.numeric?s.numeric.net:null));
@@ -1191,8 +1191,8 @@ async function refreshPortfolio(){
   setText('portfolioCount',(s.holding_count||0)+' confirmed holdings · '+(s.pending_count||0)+' pending · '+(s.exception_count||0)+' exceptions');
   setText('pfErrors',(d.errors||[]).length?(d.errors||[]).join(' · '):'Ledger and market prices are read-only. Freshness threshold: '+(d.market_feed&&d.market_feed.freshness_seconds||120)+'s');
   renderPortfolioTable();refreshStrategyLab();
- }catch(e){setText('pfIndicator','Unavailable');setClass('pfIndicator','pill bad');setText('pfErrors',e.message);
-  setHTML('portfolioRows','<tr><td colspan="12">Portfolio data unavailable: '+esc(e.message)+'</td></tr>')}
+ }catch(e){const integrity=!!e.dataIntegrity;setText('pfIndicator',integrity?'DATA INTEGRITY ERROR':'Unavailable');setClass('pfIndicator','pill '+(integrity?'warn':'bad'));setText('pfErrors',e.message);
+  setHTML('portfolioRows','<tr><td colspan="12">'+(integrity?'Data integrity error: ':'Portfolio data unavailable: ')+esc(e.message)+'</td></tr>')}
 }
 $('portfolioRows').addEventListener('click',e=>{const tr=e.target.closest('tr[data-lot]');if(tr)showPositionDetail(tr.dataset.lot)});
 $('pfRefresh').addEventListener('click',refreshPortfolio);
