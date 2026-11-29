@@ -831,9 +831,15 @@ def _reason_detail(reason: str | None) -> str:
 
 def _provider_request_detailed(api_key: str, model: str, messages: list[dict], *,
                                max_tokens: int, timeout: int) -> dict:
-    """One bounded OpenRouter request. Returns content, error, usage and rate limits."""
+    """One bounded OpenRouter request with strict per-request $0 verification."""
     if model not in APPROVED_FREE_MODELS:
         return {"content": None, "error": "no_approved_model", "usage": {}, "rate_limits": {}}
+    # Revalidate the exact model ID and its current pricing immediately before
+    # every request. A catalog failure here is fail-closed: no request is sent.
+    try:
+        model_tester.verify_zero_cost(model)
+    except Exception:
+        return {"content": None, "error": "cost_verification_failed", "usage": {}, "rate_limits": {}}
     request = urllib.request.Request(
         OPENROUTER_CHAT_URL,
         data=json.dumps({
@@ -885,6 +891,17 @@ def _provider_request_detailed(api_key: str, model: str, messages: list[dict], *
         "output_tokens": usage_raw.get("completion_tokens"),
         "total_tokens": usage_raw.get("total_tokens"),
     }
+    # Post-response proof: returned identity and provider cost evidence.
+    returned_model = str(body.get("model") or "") if isinstance(body, dict) else ""
+    if returned_model and returned_model != model:
+        return {"content": None, "error": "model_substitution", "usage": usage, "rate_limits": {}}
+    reported_cost = usage_raw.get("cost")
+    if reported_cost is not None:
+        try:
+            if Decimal(str(reported_cost)) > 0:
+                return {"content": None, "error": "paid_requirement", "usage": usage, "rate_limits": {}}
+        except (ValueError, ArithmeticError):
+            return {"content": None, "error": "cost_verification_failed", "usage": usage, "rate_limits": {}}
     rate_limits: dict = {}
     for header, key in (("x-ratelimit-remaining-tokens", "remaining_tokens"),
                         ("x-ratelimit-remaining-requests", "remaining_requests"),

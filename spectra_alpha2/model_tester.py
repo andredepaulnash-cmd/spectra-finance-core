@@ -32,7 +32,7 @@ def verify_zero_cost(model_id: str, *, catalog_url: str = model_catalog.DEFAULT_
 def run_test(model_id: str, api_key: str, *, task: str = "basic",
              urlopen: Callable | None = None,
              catalog_url: str = model_catalog.DEFAULT_OPENROUTER_MODELS_URL,
-             timeout: float = 20) -> dict:
+             timeout: float = 20, max_tokens: int = 64) -> dict:
     """Run one bounded, non-trading inference test for an exact verified-free model."""
     spec = verify_zero_cost(model_id, catalog_url=catalog_url)
     prompts = {
@@ -40,11 +40,17 @@ def run_test(model_id: str, api_key: str, *, task: str = "basic",
         "reasoning": "Explain in two sentences why a fee-adjusted exit target differs from gross price appreciation.",
         "structured": "Return JSON only: {\"ok\": true}",
         "tools": "Summarize the available tool contract in one sentence.",
+        "context": (
+            "Context: A small test ledger records three fruit counts: apples 12, pears 7, plums 5. "
+            "A separate note says the ledger was last checked on a Tuesday. "
+            "Question: which fruit has the middle count and what is that count? Answer in one sentence."
+        ),
     }
+    messages: list[dict] = [{"role": "user", "content": prompts.get(task, prompts["basic"])}]
     body: dict[str, Any] = {
         "model": model_id,
-        "messages": [{"role": "user", "content": prompts.get(task, prompts["basic"])}],
-        "max_tokens": 64,
+        "messages": messages,
+        "max_tokens": max_tokens,
     }
     if task == "structured":
         body["response_format"] = {"type": "json_object"}
@@ -74,12 +80,22 @@ def run_test(model_id: str, api_key: str, *, task: str = "basic",
         except (ValueError, ArithmeticError):
             raise ModelTestError("provider cost evidence is invalid")
     choices = result.get("choices") or []
-    content = choices[0].get("message", {}).get("content") if choices else None
+    message = choices[0].get("message", {}) if choices else {}
+    content = str(message.get("content") or "")
+    tool_calls = message.get("tool_calls") or []
+    try:
+        json.loads(content)
+        json_valid = True
+    except (ValueError, TypeError):
+        json_valid = False
     return {
         "task": task, "model": model_id, "returned_model": returned or model_id,
+        "max_tokens": max_tokens,
         "latency_seconds": round(latency, 3), "usage": usage,
-        "cost_reported": cost, "content_length": len(str(content or "")),
+        "cost_reported": cost, "content_length": len(content),
+        "tool_calls_demonstrated": len(tool_calls),
+        "json_valid": json_valid,
         "ok": True, "tested_at": time.time(),
         "catalog_context_length": int(spec.get("context_length") or 0),
-        "supports_tools": "tools" in set(spec.get("supported_parameters") or []),
+        "supports_tools_advertised": "tools" in set(spec.get("supported_parameters") or []),
     }

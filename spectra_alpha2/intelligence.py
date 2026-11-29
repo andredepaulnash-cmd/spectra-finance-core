@@ -80,6 +80,8 @@ SYSTEM_PROMPT = (
 FAILURE_TAXONOMY = {
     "invalid_credential": ("authentication", False, 0),
     "paid_requirement": ("financial_policy", False, 0),
+    "cost_verification_failed": ("financial_policy", False, 0),
+    "model_substitution": ("financial_policy", False, 0),
     "no_approved_model": ("financial_policy", False, 0),
     "unsupported_capability": ("capability", False, 0),
     "malformed_request": ("request", False, 0),
@@ -97,6 +99,8 @@ DETAIL = {
     "no_approved_model": "No approved, verified-free model is available. Intelligence is unavailable.",
     "invalid_credential": "OpenRouter rejected the credential (invalid or unauthorized key).",
     "paid_requirement": "OpenRouter requested payment. No paid fallback is permitted; nothing was charged.",
+    "cost_verification_failed": "Current $0 pricing could not be verified for the exact model. No request was sent.",
+    "model_substitution": "The provider returned a different model than the one authorized. Rejected.",
     "rate_limited": "OpenRouter rate-limited the request. Try again later.",
     "provider_outage": "OpenRouter returned a server error (provider outage).",
     "network_failure": "Network failure while contacting OpenRouter.",
