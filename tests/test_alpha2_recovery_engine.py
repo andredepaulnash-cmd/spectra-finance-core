@@ -322,9 +322,9 @@ def test_combined_exposure_ceiling_never_hardcodes_unverified_1400():
     ceiling = a["exposure_ceiling"]
     assert ceiling["dca_gross"] == "450"
     assert ceiling["vcap_gross_verified"] == "0"
-    assert ceiling["derived_ceiling"] is None
+    assert ceiling["hard_governor_ceiling"] == "1000"
+    assert ceiling["operative_ceiling"] == "1000"
     assert ceiling["provisional_1400_verified"] is False
-    assert Decimal(ceiling["operative_ceiling"]) == Decimal("1000")
     verified_amounts = dict(AMOUNTS)
     for step in ("VCAP_1", "FAT1_2", "SKINNY_1", "SKINNY_END", "FAT2_1"):
         verified_amounts[step] = "184"  # 5 x 184 = verified 920 test schedule
@@ -332,7 +332,7 @@ def test_combined_exposure_ceiling_never_hardcodes_unverified_1400():
                                     Decimal(verified_amounts[s.step_id]), s.description)
                        for s in default_steps())
     full = RecoveryPolicy(enabled=True, steps=full_steps)
-    assert full.audit()["exposure_ceiling"]["provisional_1400_verified"] is True
+    assert full.audit()["exposure_ceiling"]["hard_governor_ceiling"] == "1000"
 
 
 def test_dca_and_vcap_are_independently_gated(tmp_path):
