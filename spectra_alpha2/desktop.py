@@ -1024,6 +1024,13 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 self._json(500, {"error": "Desktop dashboard asset is missing"})
                 return
             self._send(200, body, "text/html; charset=utf-8")
+        elif self.path == "/assets/three.min.js":
+            # Vendored locally; no CDN or network dependency at runtime.
+            asset = HTML_FILE.parent / "assets" / "three.min.js"
+            try:
+                self._send(200, asset.read_bytes(), "application/javascript; charset=utf-8")
+            except OSError:
+                self._json(404, {"error": "graphics asset missing"})
         elif self.path == "/api/health":
             self._json(200, {"ok": True, "bind": "127.0.0.1", "paper_only": True})
         elif self.path == "/api/status":

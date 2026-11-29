@@ -150,6 +150,9 @@ def build_rows(lots: list[dict], positions: dict[str, dict], reservations: dict[
             "asset": asset,
             "position_id": str(lot.get("position_id") or ""),
             "lot_id": str(lot.get("lot_id") or ""),
+            # Presentation-only identity of the independent fragment; no money
+            # values are changed by exposing it to the desktop view.
+            "action_id": str(lot.get("action_id") or "INITIAL"),
             "strategy_origin": str(position.get("strategy_origin") or "—"),
             "position_status": status,
             "state": state,

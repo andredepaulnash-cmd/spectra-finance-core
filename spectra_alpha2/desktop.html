@@ -245,7 +245,7 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
 .viz-offline .icon{font-size:30px;margin-bottom:8px;opacity:.5}
 .viz-offline .msg{font-size:12px;color:var(--dim)}
 
-.intel-stage{position:relative;width:250px;height:250px;display:grid;place-items:center}
+.intel-stage{position:relative;width:330px;height:330px;display:grid;place-items:center}
 .neural-svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 14px rgba(139,92,246,.20))}
 .neural-svg .halo{fill:url(#neuralHalo)}
 .neural-svg .grid-ring{fill:none;stroke:rgba(148,163,184,.13);stroke-width:1;stroke-dasharray:2 7}
@@ -344,6 +344,52 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
 
+
+/* ---- Phase 33: premium command-center surface upgrades ---- */
+.hero-band{display:flex;align-items:center;gap:22px;padding:18px 22px;margin-bottom:18px;border:1px solid rgba(139,92,246,.28);border-radius:18px;
+ background:radial-gradient(ellipse 520px 220px at 12% 50%,rgba(139,92,246,.20),transparent 65%),radial-gradient(ellipse 420px 200px at 88% 50%,rgba(34,211,238,.14),transparent 65%),var(--grad-surface);position:relative;overflow:hidden}
+.hero-band::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(120deg,transparent 40%,rgba(255,255,255,.035) 50%,transparent 60%)}
+.hero-mark{width:74px;height:74px;flex:none;filter:drop-shadow(0 0 18px rgba(139,92,246,.55))}
+.hero-word{font-size:30px;font-weight:800;letter-spacing:.16em;line-height:1;background:linear-gradient(100deg,#f4f1ff,#a78bfa 42%,#67e8f9);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero-word small{display:block;font-size:11px;letter-spacing:.42em;color:var(--cyan-b);margin-top:7px;-webkit-text-fill-color:var(--cyan-b)}
+.hero-motto{font-size:13px;color:var(--muted);margin-top:8px}
+.hero-motto b{color:#ddd6fe;font-weight:600}
+.hero-tag{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.neural-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:2}
+.intel-stage .neural-svg{position:relative;z-index:1}
+.intel-stage.webgl-active .neural-svg{display:none}
+.intel-state-chip.lang{letter-spacing:.14em}
+.orbital-viz[data-state="analyzing"] .intel-state-chip,.orbital-viz[data-state="delegating"] .intel-state-chip{color:var(--cyan-b);border-color:rgba(34,211,238,.55);background:rgba(34,211,238,.13)}
+@media(max-width:900px){.hero-band{padding:14px}.hero-mark{width:54px;height:54px}.hero-word{font-size:22px}.hero-tag{display:none}}
+.asset-group{border:1px solid var(--line);border-radius:14px;background:linear-gradient(160deg,rgba(24,34,51,.92),rgba(13,18,26,.92));margin-bottom:10px;overflow:hidden;transition:border-color .25s,box-shadow .25s}
+.asset-group:hover{border-color:rgba(139,92,246,.45);box-shadow:0 14px 34px -26px var(--violet)}
+.asset-head{display:flex;align-items:center;gap:14px;padding:13px 15px;cursor:pointer}
+.asset-head .asset-name{font-size:15px;font-weight:750;letter-spacing:.02em;min-width:104px}
+.asset-head .asset-phase{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin-top:3px}
+.asset-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;flex:1}
+.asset-stat{font-size:11px;color:var(--muted)}
+.asset-stat b{display:block;font-size:13px;color:var(--text);margin-top:2px;font-variant-numeric:tabular-nums}
+.asset-body{display:none;padding:0 15px 14px;border-top:1px solid var(--line)}
+.asset-group.open .asset-body{display:block;animation:viewIn .28s ease-out}
+.lot-chip{display:inline-flex;gap:8px;align-items:center;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:rgba(148,163,184,.05);font-size:10.5px;margin:7px 6px 0 0}
+.lot-chip b{color:var(--text);font-variant-numeric:tabular-nums}
+.phase-strip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--grad-surface);margin-bottom:12px}
+.phase-node{padding:6px 11px;border-radius:999px;border:1px solid var(--line-strong);font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--muted);transition:all .3s}
+.phase-node.active{color:#fff;border-color:rgba(167,139,250,.6);background:linear-gradient(135deg,rgba(139,92,246,.35),rgba(34,211,238,.18));box-shadow:0 0 18px -8px var(--violet)}
+.phase-node.done{color:#6ee7b7;border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.1)}
+.phase-arrow{color:var(--dim);font-size:11px}
+.shard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(188px,1fr));gap:10px;margin-top:10px}
+.shard-card{border:1px solid var(--line);border-radius:12px;padding:12px;background:linear-gradient(155deg,rgba(25,34,50,.95),rgba(11,15,22,.95));position:relative;overflow:hidden}
+.shard-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--violet);opacity:.7}
+.shard-card.pending::before{background:var(--warn)}.shard-card.profit::before{background:var(--good)}
+.shard-card .shard-id{font-size:10px;font-weight:800;letter-spacing:.09em;color:var(--violet-b)}
+.shard-card .shard-line{display:flex;justify-content:space-between;gap:8px;font-size:10.5px;color:var(--muted);margin-top:5px}
+.shard-card .shard-line b{color:var(--text);font-variant-numeric:tabular-nums}
+.pct-anim{transition:color .35s}
+
+.system-stage{position:absolute;inset:0;z-index:2}
+.system-viz.webgl-active .sys-svg{display:none}
+.system-viz{width:300px;height:300px}
 </style>
 </head>
 <body>
@@ -402,6 +448,17 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
 
   <!-- OVERVIEW VIEW -->
   <div class="view active" id="view-overview" data-bind="view-overview">
+<div class="hero-band">
+    <svg class="hero-mark" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+     <defs><linearGradient id="heroGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset=".5" stop-color="#a78bfa"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
+     <ellipse cx="32" cy="32" rx="29" ry="19" fill="none" stroke="url(#heroGrad)" stroke-width="1.4" opacity=".7" transform="rotate(-28 32 32)"/>
+     <ellipse cx="32" cy="32" rx="29" ry="19" fill="none" stroke="url(#heroGrad)" stroke-width=".8" opacity=".45" transform="rotate(38 32 32)"/>
+     <path d="M19 20 L45 20 L27 33 L46 33 L18 46 L26 34 L17 34 Z" fill="url(#heroGrad)" opacity=".92"/>
+     <circle cx="54" cy="17" r="2.2" fill="#67e8f9"/>
+    </svg>
+    <div><div class="hero-word">SPECTRA<small>FINANCE</small></div><div class="hero-motto"><b>Where Intelligence Commands Capital.</b> &nbsp;·&nbsp; AI-Driven Financial &amp; Capital Management</div></div>
+    <div class="hero-tag"><span class="pill good">PAPER ONLY</span><span class="pill">INTELLIGENCE · PRECISION · PERFORMANCE</span></div>
+   </div>
    <div class="grid">
     <article class="card"><div class="metric-label">Configured paper equity</div><div class="metric">$25,000</div><div class="hint">Simulated account base (not verified balance)</div></article>
     <article class="card"><div class="metric-label">Initial-entry pool</div><div class="metric" id="initialAvailable" data-bind="initialAvailable">$6,250</div><div class="hint" id="initialHint" data-bind="initialHint">Configured allocation</div></article>
@@ -434,7 +491,8 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
      <div class="viz-title">System state visualization</div>
      <div class="viz-content">
       <div class="system-viz" id="systemViz" data-bind="systemViz" data-state="offline">
-       <svg viewBox="0 0 180 180" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+       <div class="system-stage" id="systemStage" aria-label="Spectra neural core"></div>
+       <svg class="sys-svg" viewBox="0 0 180 180" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <defs>
          <linearGradient id="sysStroke" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>
          <radialGradient id="sysCore"><stop offset="0" stop-color="#c4b5fd"/><stop offset="1" stop-color="#6d28d9"/></radialGradient>
@@ -451,6 +509,7 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
      </div>
      <div class="viz-status">
       <span>Core: <span class="val" id="vizCore" data-bind="vizCore">Offline</span></span>
+      <span>Neural: <span class="val" id="vizNeuralState" data-bind="vizNeuralState">Idle</span></span>
       <span>Positions: <span class="val" id="vizPositions" data-bind="vizPositions">—</span> / 50</span>
       <span>Target: <span class="val">50</span> · Max: <span class="val">74</span></span>
      </div>
@@ -533,6 +592,10 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
      <button class="button" id="pfRefresh" data-bind="pfRefresh">Refresh pricing</button>
     </span>
    </div>
+   <div class="section"><h2>Position lifecycle</h2><span class="sub">DCA → MEAN RECOVERY → four shards → dynamic exit → recycle</span></div>
+   <div id="recoveryLifecycle"></div>
+   <div id="assetGroups"></div>
+   <div class="section"><h2>Independent lot ledger</h2><span class="sub">Expand an asset above to inspect its fragments</span></div>
    <article class="card table-wrap"><table>
     <thead><tr><th>Asset</th><th>State</th><th>Qty</th><th>Avg entry</th><th>Market</th><th>Cost basis</th><th>Value</th><th>Net P&amp;L</th><th>%</th><th>Fees</th><th>Updated</th><th></th></tr></thead>
     <tbody id="portfolioRows" data-bind="portfolioRows"><tr><td colspan="12">Loading positions…</td></tr></tbody>
@@ -627,7 +690,8 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
      <div class="viz-title">Spectra Intelligence Core</div>
      <div class="viz-content">
       <div class="orbital-viz" id="intelOrbital" data-bind="intelOrbital" data-state="idle">
-       <div class="intel-stage">
+       <div class="intel-stage" id="intelStage">
+        <canvas class="neural-canvas" id="neuralCanvas" aria-label="Spectra Intelligence neural visualization"></canvas>
         <svg class="neural-svg" viewBox="0 0 250 250" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
          <defs>
           <radialGradient id="neuralHalo"><stop offset="0" stop-color="#8b5cf6" stop-opacity=".24"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></radialGradient>
@@ -804,6 +868,17 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
      <div class="pool"><span class="pool-label">Approved intelligence models</span><b>Free models only</b></div>
     </article>
    </div>
+   <div class="section"><h2>Visualization preferences</h2><span class="sub">Presentation only · no trading effect</span></div>
+   <article class="card">
+    <div class="pool"><span class="pool-label">Graphics renderer</span><b id="graphicsMode" data-bind="graphicsMode">Detecting…</b></div>
+    <div class="pool"><span class="pool-label">Rendering quality</span>
+     <select id="visualQuality" data-bind="visualQuality" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px Inter,sans-serif">
+      <option value="high">High</option><option value="balanced" selected>Balanced</option><option value="low">Low</option>
+     </select>
+    </div>
+    <div class="pool"><span class="pool-label">Reduce motion</span><label class="hint"><input type="checkbox" id="reduceMotion" data-bind="reduceMotion"> Use static visual states</label></div>
+    <div class="hint">The neural core is read-only. It cannot authorize, submit, cancel, or settle orders.</div>
+   </article>
    <div class="section"><h2>Intelligence configuration</h2><span class="sub">Spectra Intelligence · OpenRouter · approved free models only</span></div>
    <article class="card">
     <div class="pool"><span class="pool-label">Provider</span>
@@ -859,6 +934,7 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
  </main>
 </div>
 <div id="toast" data-bind="toast" class="toast"></div>
+<script src="/assets/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const $$=name=>document.querySelectorAll('[data-bind="'+name+'"]');
@@ -870,18 +946,25 @@ const setDisabled=(name,value)=>$$(name).forEach(e=>e.disabled=value);
 const money=value=>{const n=Number(value??0);return Number.isFinite(n)?n.toLocaleString(undefined,{style:'currency',currency:'USD'}):'—'};
 const text=value=>value===undefined||value===null?'—':String(value);
 const esc=value=>text(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+// Presentation-only: all percentages shown with exactly two decimals.
+const pctDisplay=value=>{
+ if(value===undefined||value===null||value==='')return '—';
+ const n=(typeof value==='number')?value:parseFloat(String(value).replace('%','').replace('+',''));
+ return Number.isFinite(n)?((n>=0?'+':'')+n.toFixed(2)+'%'):'—';
+};
 function notify(message){const t=$('toast');t.textContent=message;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),4200)}
 
 /* Intelligence visualization follows actual application state only.
    LISTENING is driven by real user input; no audio activity is fabricated. */
-const INTEL_STATE_LABEL={idle:'Idle',listening:'Listening',thinking:'Thinking',responding:'Responding',unavailable:'Unavailable'};
+const INTEL_STATE_LABEL={idle:'Idle',listening:'Listening',thinking:'Thinking',analyzing:'Analyzing',delegating:'Delegating',responding:'Responding',unavailable:'Unavailable'};
 let intelState='idle',listeningTimer=null;
 function setIntelState(state){
   intelState=state;
   const orb=$('intelOrbital');
   if(orb)orb.dataset.state=state;
   setText('intelStateChip',INTEL_STATE_LABEL[state]||'Idle');
-  setText('intelStatus',state==='thinking'?'Thinking…':state==='responding'?'Responding…':state==='listening'?'Listening':state==='unavailable'?'Unavailable':'Ready');
+  setText('intelStatus',state==='idle'?'Ready':(INTEL_STATE_LABEL[state]||'Ready'));
+  if(window.SpectraNeural&&SpectraNeural.setState)SpectraNeural.setState(state);
 }
 function listenBriefly(){
   if(intelState==='thinking'||intelState==='responding')return;
@@ -949,6 +1032,7 @@ function showView(name){
  if(nav)nav.classList.add('active');
  document.body.dataset.view=name;
  setText('viewTitle', VIEW_TITLES[name]||'Overview');
+ if(window.SpectraNeural&&SpectraNeural.mount)SpectraNeural.mount(name);
 }
 document.querySelectorAll('.nav-item').forEach(n=>n.addEventListener('click',()=>{
  const target=n.dataset.view;
@@ -1016,6 +1100,8 @@ function renderStatus(data){
  setText('vizCore', data.core_online?'Online':'Offline');
  setText('intelCore', data.core_online?'Online':'Offline');
  setText('vizPositions', offline?'—':text(portfolio.open_positions));
+  if(portfolioRows.length)renderLifecycle(portfolioRows);
+ if(window.SpectraNeural&&SpectraNeural.adapter){const vs=SpectraNeural.adapter.evaluate();setText('vizNeuralState',vs.state+(vs.evidence.length?' · '+vs.evidence.length:''))}
 }
 function classifyStatus(d){
  const api=d.api||{};
@@ -1095,7 +1181,15 @@ function bindChatSend(btn){
   const out=btn.closest('.card').querySelector('[data-bind="chatOutput"]');
   if(out)out.textContent+='\nYou: '+msg+'\n';input.value='';
   setIntelState('thinking');
-  try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg,conversation_id:currentConv})});const d=await r.json();if(d.conversation_id)currentConv=d.conversation_id;setIntelState('responding');if(out)out.textContent+='Spectra: '+(d.reply||d.error||'No response')+'\n';if(out)out.scrollTop=out.scrollHeight;await loadConversations();setTimeout(()=>{if(intelState==='responding')setIntelState('idle')},1500)}
+  try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg,conversation_id:currentConv})});const d=await r.json();
+   if(d.conversation_id)currentConv=d.conversation_id;
+   let delegated=false;
+   try{const tr=await fetch('/api/intelligence/trace').then(x=>x.json());
+    delegated=(((tr.last_decision&&tr.last_decision.attempts)||[]).length>1)||((tr.recent_failures||[]).length>0);
+   }catch(_){}
+   if(delegated){setIntelState('delegating');setTimeout(()=>{if(intelState==='delegating')setIntelState('responding')},800)}
+   else setIntelState('responding');
+   if(out)out.textContent+='Spectra: '+(d.reply||d.error||'No response')+'\n';if(out)out.scrollTop=out.scrollHeight;await loadConversations();setTimeout(()=>{if(intelState==='responding'||intelState==='delegating')setIntelState('idle')},1500)}
   catch(e){setIntelState('unavailable');if(out)out.textContent+='Spectra: Error - '+e.message+'\n'}
  });
 }
@@ -1125,8 +1219,91 @@ function visiblePortfolioRows(){
  if(sort==='asset')rows.sort((a,b)=>String(a.asset).localeCompare(String(b.asset)));
  return rows;
 }
+function renderAssetGroups(rows){
+ const el=$('assetGroups');if(!el)return;
+ if(!rows.length){el.innerHTML='';return}
+ const positions=new Map();
+ rows.forEach(r=>{
+  const key=r.position_id||r.lot_id;
+  if(!positions.has(key))positions.set(key,{asset:r.asset,position:key,rows:[]});
+  positions.get(key).rows.push(r);
+ });
+ const byAsset=new Map();
+ positions.forEach(g=>{if(!byAsset.has(g.asset))byAsset.set(g.asset,[]);byAsset.get(g.asset).push(g)});
+ el.innerHTML=[...byAsset.entries()].map(([asset,gs])=>{
+  const all=gs.flatMap(g=>g.rows);
+  const held=all.filter(r=>r.numeric&&r.numeric.quantity>0&&r.state!=='reserved');
+  const sum=(arr,fn)=>arr.reduce((a,b)=>a+(Number(fn(b))||0),0);
+  const basis=sum(held,r=>r.numeric&&r.numeric.basis);
+  const value=held.reduce((a,r)=>a+((r.numeric&&r.numeric.value!==null&&r.numeric.value!==undefined)?Number(r.numeric.value):0),0);
+  const net=held.reduce((a,r)=>a+((r.numeric&&r.numeric.net!==null&&r.numeric.net!==undefined)?Number(r.numeric.net):0),0);
+  const prices=held.filter(r=>r.numeric&&r.numeric.value!==null);
+  const fees=sum(all,r=>r.buy_fee)+sum(all,r=>r.sell_fee);
+  const reserved=all.filter(r=>r.state==='reserved').length;
+  const uncertain=all.filter(r=>r.state==='uncertain').length;
+  const exceptions=all.filter(r=>r.state==='reconciliation_exception').length;
+  const exits=all.filter(r=>r.state==='pending_exit').length;
+  const phase=(gs.find(g=>g.rows.some(r=>r.vcap_stage&&r.vcap_stage!=='none'))||{}).rows;
+  const phaseName=phase?phase.find(r=>r.vcap_stage&&r.vcap_stage!=='none').vcap_stage:'DCA';
+  const chips=all.map(r=>{
+   const st=STATE_LABEL[r.state]||r.state;
+   return '<span class="lot-chip" data-lot="'+esc(r.lot_id)+'">'+esc(r.action_id||'LOT')+' · '+esc(st)+' · <b>'+esc(r.quantity)+'</b> · <b>'+pctDisplay(r.numeric&&r.numeric.pnl_percent)+'</b></span>';
+  }).join('');
+  return '<div class="asset-group" data-asset="'+esc(asset)+'">'+
+   '<div class="asset-head"><div><div class="asset-name">'+esc(asset)+'</div><div class="asset-phase">Phase: '+esc(phaseName.toUpperCase())+' · '+held.length+' confirmed · '+all.length+' lots · '+reserved+' reserved</div></div>'+
+   '<div class="asset-stats">'+
+    '<div class="asset-stat">Quantity<b>'+fmtQty(sum(held,r=>r.numeric&&r.numeric.quantity))+'</b></div>'+
+    '<div class="asset-stat">Cost basis<b>'+fmtUSD2(basis)+'</b></div>'+
+    '<div class="asset-stat">Market value<b>'+(prices.length?fmtUSD2(value):'—')+'</b></div>'+
+    '<div class="asset-stat">Net P&amp;L<b class="'+PNL_CLASS(net)+'">'+fmtUSD2(net)+'</b></div>'+
+    '<div class="asset-stat">Return<b class="'+PNL_CLASS(net)+'">'+pctDisplay(basis>0?net/basis*100:null)+'</b></div>'+
+    '<div class="asset-stat">Fees<b>'+fmtUSD2(fees)+'</b></div>'+
+   '</div><div><span class="state-pill">'+exits+' exits</span> <span class="state-pill '+ (uncertain?'uncertain':'')+'">'+uncertain+' uncertain</span> '+(exceptions?'<span class="state-pill reconciliation_exception">'+exceptions+' exception</span>':'')+' <span class="pill">›</span></div></div>'+
+   '<div class="asset-body">'+chips+'</div></div>';
+ }).join('');
+}
+function renderLifecycle(rows){
+ const el=$('recoveryLifecycle');if(!el)return;
+ const recovery=(currentStatus.core&&currentStatus.core.recovery)||{};
+ const steps=recovery.steps||[];
+ const dcaSteps=steps.filter(x=>x.stage==='DCA'), recoverySteps=steps.filter(x=>x.stage!=='DCA');
+ const dcaDone=new Set(rows.flatMap(r=>r.dca_steps_completed||[]));
+ const recDone=new Set(rows.flatMap(r=>r.vcap_steps_completed||[]));
+ const dds=rows.map(r=>r.numeric&&r.numeric.drawdown).filter(v=>v!==null&&v!==undefined&&Number.isFinite(v)).map(Number);
+ const worst=dds.length?Math.min(...dds):null;
+ const meanActive=worst!==null&&worst<=-0.0777;
+ const shardRows=rows.filter(r=>recoverySteps.some(s=>s.step_id===r.action_id));
+ const activeShards=shardRows.filter(r=>['open_filled','pending_exit','uncertain','stale_price','reconciliation_exception'].includes(r.state)).length;
+ const recycled=shardRows.filter(r=>r.state==='closed'||(r.numeric&&r.numeric.quantity===0)).length;
+ const phase=(name,active,done)=>'<span class="phase-node'+(active?' active':'')+(done?' done':'')+'">'+name+'</span>';
+ const dcaHtml=dcaSteps.map(s=>{
+  const done=dcaDone.has(s.step_id), reserved=(currentStatus.core&&currentStatus.core.last_cycle&&currentStatus.core.last_cycle.stages)||{};
+  return '<span class="phase-node'+(done?' done':'')+'">DCA '+esc(s.step_id.replace('DCA_',''))+' · '+pctDisplay(Number(s.threshold)*100)+' · '+fmtUSD2(s.gross_notional)+(done?' ✓':'')+'</span>';
+ }).join('');
+ const shardHtml=shardRows.map(r=>{
+  const profit=(r.numeric&&r.numeric.net>0), exited=r.state==='closed'||(r.numeric&&r.numeric.quantity===0);
+  return '<div class="shard-card'+(exited?'':(profit?' profit':(r.state==='pending_exit'?' pending':'')))+'">'+
+   '<div class="shard-id">'+esc(r.action_id)+' · '+esc(r.asset)+'</div>'+
+   '<div class="shard-line"><span>Status</span><b>'+esc(STATE_LABEL[r.state]||r.state)+'</b></div>'+
+   '<div class="shard-line"><span>Filled qty</span><b>'+esc(r.quantity)+'</b></div>'+
+   '<div class="shard-line"><span>Cost basis</span><b>'+fmtUSD2(r.numeric&&r.numeric.basis)+'</b></div>'+
+   '<div class="shard-line"><span>Value</span><b>'+(r.numeric&&r.numeric.value!==null&&r.numeric.value!==undefined?fmtUSD2(r.numeric.value):'—')+'</b></div>'+
+   '<div class="shard-line"><span>Net P&amp;L</span><b class="'+PNL_CLASS(r.numeric&&r.numeric.net)+'">'+fmtUSD2(r.numeric&&r.numeric.net)+' / '+pctDisplay(r.numeric&&r.numeric.pnl_percent)+'</b></div>'+
+   '<div class="shard-line"><span>Fees</span><b>'+fmtUSD2(r.buy_fee)+' / '+fmtUSD2(r.sell_fee)+'</b></div></div>';
+ }).join('');
+ el.innerHTML='<div class="phase-strip">'+phase('PHASE 1 · DCA',dcaSteps.some(s=>!dcaDone.has(s.step_id)),dcaSteps.every(s=>dcaDone.has(s.step_id)))+
+  '<span class="phase-arrow">→</span>'+phase('PHASE 2 · MEAN RECOVERY',meanActive,recDone.size>0)+
+  '<span class="phase-arrow">→</span>'+phase('FOUR SHARDS',activeShards>0,false)+
+  '<span class="phase-arrow">→</span>'+phase('DYNAMIC EXIT',rows.some(r=>r.state==='pending_exit'),false)+
+  '<span class="phase-arrow">→</span>'+phase('RECYCLE',recycled>0,false)+
+  '<span class="pill">Active recovery shards '+activeShards+' / 2 · recycled '+recycled+'</span></div>'+
+  '<div class="hint" style="margin-bottom:8px">DCA stages (actual execution state)</div><div class="phase-strip">'+dcaHtml+'</div>'+
+  '<div class="hint" style="margin-bottom:8px">MEAN RECOVERY shards · VCAP accounting identity · 2-active-shard limit enforced by Governor</div>'+
+  (shardHtml?'<div class="shard-grid">'+shardHtml+'</div>':'<div class="hint">No recovery shards recorded for the current position set.</div>');
+}
 function renderPortfolioTable(){
  const rows=visiblePortfolioRows();
+ renderAssetGroups(rows);renderLifecycle(rows);
  if(!rows.length){setHTML('portfolioRows','<tr><td colspan="12">No positions match this filter.</td></tr>');return}
  setHTML('portfolioRows',rows.map(r=>{
   const cls=PNL_CLASS(r.numeric.net),st=STATE_LABEL[r.state]||r.state;
@@ -1135,7 +1312,7 @@ function renderPortfolioTable(){
    '<td><span class="state-pill '+esc(r.state)+'">'+esc(st)+'</span></td>'+
    '<td>'+esc(r.quantity)+'</td><td>'+esc(r.average_entry)+'</td><td>'+esc(r.market_price)+'</td>'+
    '<td>'+esc(r.cost_basis)+'</td><td>'+esc(r.market_value)+'</td>'+
-   '<td class="'+cls+'">'+esc(r.unrealized_net)+'</td><td class="'+cls+'">'+esc(r.pnl_percent)+'</td>'+
+   '<td class="'+cls+'">'+esc(r.unrealized_net)+'</td><td class="'+cls+'">'+pctDisplay(r.numeric&&r.numeric.pnl_percent!==null?r.numeric.pnl_percent:r.pnl_percent)+'</td>'+
    '<td>'+esc(r.buy_fee)+(r.sell_fee!=='0'?' / '+esc(r.sell_fee):'')+'</td><td>'+esc(updated)+'</td><td>›</td></tr>';
  }).join(''));
  setHTML('lotRows',rows.map(r=>'<tr><td>'+esc(r.lot_id)+'</td><td>'+esc(r.asset)+'</td><td>'+esc(STATE_LABEL[r.state]||r.state)+'</td><td>'+esc(r.quantity)+'</td><td>—</td><td>'+esc(r.cost_basis)+'</td></tr>').join(''));
@@ -1148,7 +1325,7 @@ function showPositionDetail(lotId){
  const r=portfolioRows.find(x=>x.lot_id===lotId);if(!r)return;
  const evs=portfolioEvents.filter(e=>e.entity_id===lotId||e.entity_id===r.position_id||e.entity_id===r.lot_id).slice(0,12);
  const calc=r.numeric.net===null?'Unavailable — no fresh price for this exact pair.':
-  'Market value ('+r.quantity+' × '+r.market_price+') − confirmed cost basis '+r.cost_basis+' = '+r.unrealized_net+' ('+r.pnl_percent+').';
+  'Market value ('+r.quantity+' × '+r.market_price+') − confirmed cost basis '+r.cost_basis+' = '+r.unrealized_net+' ('+pctDisplay(r.numeric&&r.numeric.pnl_percent)+').';
  const rec=(currentStatus.core&&currentStatus.core.recovery&&currentStatus.core.recovery.steps)||[];
  const completedDca=new Set(r.dca_steps_completed||[]);
  const nextDca=rec.find(s=>s.stage==='DCA'&&!completedDca.has(s.step_id));
@@ -1166,7 +1343,7 @@ function showPositionDetail(lotId){
   '<div class="pool"><span class="pool-label">Cost basis incl. entry fee</span><b>'+fmtUSD2(r.numeric&&r.numeric.basis)+'</b></div>'+
   '<div class="pool"><span class="pool-label">Entry / exit fees</span><b>'+fmtUSD2(r.buy_fee)+' / '+fmtUSD2(r.sell_fee)+'</b></div>'+
   '<div class="pool"><span class="pool-label">Gross committed</span><b>'+fmtUSD2(r.numeric&&r.numeric.basis)+'</b></div></div>'+
-  '<div><div class="pool"><span class="pool-label">Next DCA threshold / amount</span><b>'+(nextDca?esc(nextDca.threshold)+' / '+fmtUSD2(nextDca.gross_notional):'—')+'</b></div>'+
+  '<div><div class="pool"><span class="pool-label">Next DCA threshold / amount</span><b>'+(nextDca?pctDisplay(Number(nextDca.threshold)*100)+' / '+fmtUSD2(nextDca.gross_notional):'—')+'</b></div>'+
   '<div class="pool"><span class="pool-label">DCA steps completed</span><b>'+esc((r.dca_steps_completed||[]).join(', ')||'none')+'</b></div>'+
   '<div class="pool"><span class="pool-label">VCAP eligibility / stage</span><b>'+esc(r.vcap_stage||'none')+'</b></div>'+
   '<div class="pool"><span class="pool-label">VCAP steps completed</span><b>'+esc((r.vcap_steps_completed||[]).join(', ')||'none')+'</b></div></div>'+
@@ -1177,12 +1354,13 @@ function showPositionDetail(lotId){
   '<div class="hint" style="margin-top:8px">Recent ledger events: '+(evs.length?evs.map(e=>esc(e.event_type)+' @'+new Date(e.occurred_at*1000).toLocaleTimeString()).join(' · '):'none in recent window')+'</div>');
 }
 async function refreshPortfolio(){
+ if(intelState==='idle')setIntelState('analyzing');
  try{
   const r=await fetch('/api/portfolio',{cache:'no-store'});const d=await r.json();if(!r.ok){const err=new Error(d.error||'Portfolio request failed');err.dataIntegrity=!!d.data_integrity;throw err}
   portfolioRows=d.rows||[];portfolioEvents=d.events||[];lastPortfolio=d;const s=d.summary||{};
   setText('pfInvested',s.invested_cost_basis||'—');setText('pfValue',s.market_value||'—');
   setText('pfNet',s.unrealized_net||'—');setClass('pfNet',PNL_CLASS(s.numeric?s.numeric.net:null));
-  setText('pfPct',s.unrealized_percent||'—');setClass('pfPct',PNL_CLASS(s.numeric?s.numeric.net:null));
+  setText('pfPct',pctDisplay(s.numeric?s.numeric.net/(s.numeric.invested||1)*100:s.unrealized_percent));setClass('pfPct',PNL_CLASS(s.numeric?s.numeric.net:null));
   setText('pfRealized',s.realized||'—');setText('pfFees',s.total_fees||'—');
   setText('pfWinLoss',(s.profitable_count||0)+' / '+(s.losing_count||0));
   setText('pfFlatUnpriced',(s.breakeven_count||0)+' / '+(s.unpriced_count||0));
@@ -1191,10 +1369,18 @@ async function refreshPortfolio(){
   setText('portfolioCount',(s.holding_count||0)+' confirmed holdings · '+(s.pending_count||0)+' pending · '+(s.exception_count||0)+' exceptions');
   setText('pfErrors',(d.errors||[]).length?(d.errors||[]).join(' · '):'Ledger and market prices are read-only. Freshness threshold: '+(d.market_feed&&d.market_feed.freshness_seconds||120)+'s');
   renderPortfolioTable();refreshStrategyLab();
+  if(intelState==='analyzing')setIntelState('idle');
  }catch(e){const integrity=!!e.dataIntegrity;setText('pfIndicator',integrity?'DATA INTEGRITY ERROR':'Unavailable');setClass('pfIndicator','pill '+(integrity?'warn':'bad'));setText('pfErrors',e.message);
-  setHTML('portfolioRows','<tr><td colspan="12">'+(integrity?'Data integrity error: ':'Portfolio data unavailable: ')+esc(e.message)+'</td></tr>')}
+  setHTML('portfolioRows','<tr><td colspan="12">'+(integrity?'Data integrity error: ':'Portfolio data unavailable: ')+esc(e.message)+'</td></tr>');
+  if(intelState==='analyzing')setIntelState('unavailable');}
 }
 $('portfolioRows').addEventListener('click',e=>{const tr=e.target.closest('tr[data-lot]');if(tr)showPositionDetail(tr.dataset.lot)});
+$('assetGroups').addEventListener('click',e=>{
+ const chip=e.target.closest('[data-lot]');
+ if(chip){showPositionDetail(chip.dataset.lot);return}
+ const head=e.target.closest('.asset-head');
+ if(head){const g=head.parentElement;g.classList.toggle('open');return}
+});
 $('pfRefresh').addEventListener('click',refreshPortfolio);
 $('pfSort').addEventListener('change',renderPortfolioTable);
 $('pfFilter').addEventListener('change',renderPortfolioTable);
@@ -1324,6 +1510,187 @@ $('frDetails').addEventListener('click',()=>{
  setText('frDetail',m?JSON.stringify(m,null,2):'No model selected');
 });
 
+/* Read-only visual state adapter. It never calls trading, Governor or API write paths.
+   Visual event contract: state + five focus clusters derived from existing UI state. */
+const VisualAdapter=(()=>{
+ const CLUSTERS=['intelligence','market','capital','execution','recovery','governor'];
+ let snap={state:'idle',clusters:{intelligence:0,market:0,capital:0,execution:0,recovery:0,governor:0},evidence:[]};
+ function evaluate(){
+  const core=currentStatus.core||{},api=currentStatus.api||{},rows=portfolioRows||[];
+  const online=!!currentStatus.core_online, evidence=[];
+  let state='idle';
+  if(!online){state='unavailable';evidence.push('core_offline')}
+  else if(['thinking','analyzing','delegating','listening','responding'].includes(intelState))state=intelState;
+  else if(api.online===false){state='error';evidence.push('connector_unavailable')}
+  else if(rows.some(r=>r.state==='reconciliation_exception')){state='error';evidence.push('reconciliation_exception')}
+  else if(rows.some(r=>r.state==='uncertain')){state='uncertain';evidence.push('uncertain_execution')}
+  if(rows.some(r=>r.state==='reconciliation_exception'))evidence.push('reconciliation_exception');
+  if(rows.some(r=>r.state==='uncertain'))evidence.push('uncertain_execution');
+  const cycle=core.last_cycle||{};
+  const pendingList=core.pending_authorizations||[];
+  const pending=pendingList.length;
+  if(pendingList.some(p=>p.kind==='BUY'&&p.order_id))evidence.push('buy_submitted');
+  if(pendingList.some(p=>p.kind==='EXIT'&&p.order_id))evidence.push('exit_submitted');
+  if(pendingList.some(p=>String(p.action_id||'').startsWith('DCA')))evidence.push('dca_pending');
+  if(pendingList.some(p=>String(p.action_id||'').startsWith('VCAP')||String(p.action_id||'').startsWith('FAT')||String(p.action_id||'').startsWith('SKINNY')))evidence.push('recovery_pending');
+  const activeShards=rows.reduce((a,r)=>a+Number(r.active_shards||0),0);
+  const reservedDca=(core.recovery&&core.recovery.steps||[]).some(x=>x.stage==='DCA'&&!x.gross_notional);
+  const clusters={
+   intelligence:(state==='thinking'||state==='analyzing'||state==='delegating'||state==='responding')?1:0,
+   market:(state==='analyzing'||cycle.market_data_freshness==='fresh')?1:0,
+   capital:online?1:0,
+   execution:pending>0?1:0,
+   recovery:(activeShards>0||reservedDca)?1:0,
+   governor:online?1:0
+  };
+  snap={state,clusters,evidence};return snap;
+ }
+ return {evaluate,get snapshot(){return snap},clusters:CLUSTERS};
+})();
+
+/* One WebGL2 context, mounted into whichever panel is visible. Read-only. */
+const SpectraNeural=(()=>{
+ const canvas=$('neuralCanvas');
+ let renderer,scene,camera,group,nodes,edges,pulses,core,glow,pulseData=[],edgeData=[];
+ let stage=null,raf=0,last=0,frames=0,fpsStart=0,capFrame=0,reduced=false,contextLost=false,lowSamples=0,manualQuality=false;
+ let lastAdapterKey='',qualityName=localStorage.getItem('spectra.visual.quality')||'balanced';
+ const QUALITY={high:{dpr:1.5,pulses:48,cap:0},balanced:{dpr:1.25,pulses:34,cap:0},low:{dpr:1,pulses:18,cap:42}};
+ const INTENSITY={idle:.12,listening:.42,thinking:.85,analyzing:1,delegating:1.15,responding:.7,unavailable:0,error:.55,uncertain:.6};
+ const CLUSTER_COLORS=[[.62,.42,1],[.35,.88,1],[.4,.7,1],[1,.55,.35],[.85,.4,1],[.4,.95,.7]];
+ function activeReduced(){return reduced||!!($('reduceMotion')&&$('reduceMotion').checked)}
+ function makeSprite(){
+  const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');
+  const grd=g.createRadialGradient(32,32,0,32,32,32);
+  grd.addColorStop(0,'rgba(255,255,255,1)');grd.addColorStop(.3,'rgba(190,180,255,.7)');grd.addColorStop(1,'rgba(100,80,255,0)');
+  g.fillStyle=grd;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c);
+ }
+ function build(){
+  scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(42,1,.1,100);camera.position.z=5.4;
+  group=new THREE.Group();scene.add(group);
+  const sprite=makeSprite(),N=60,pos=new Float32Array(N*3),col=new Float32Array(N*3);
+  for(let i=0;i<N;i++){
+   const shell=Math.floor(i/20),a=i*2.399963,r=[1.35,1.85,2.35][shell]*(.94+(i%7)*.012);
+   pos[i*3]=Math.cos(a)*r;pos[i*3+1]=Math.sin(a)*r*.72;pos[i*3+2]=(shell-1)*.45+Math.sin(i*1.7)*.12;
+   const c=CLUSTER_COLORS[i%6];col[i*3]=c[0];col[i*3+1]=c[1];col[i*3+2]=c[2];
+  }
+  const ng=new THREE.BufferGeometry();ng.setAttribute('position',new THREE.BufferAttribute(pos,3));ng.setAttribute('color',new THREE.BufferAttribute(col,3));
+  nodes=new THREE.Points(ng,new THREE.PointsMaterial({size:.19,map:sprite,vertexColors:true,transparent:true,opacity:1,blending:THREE.AdditiveBlending,depthWrite:false}));
+  group.add(nodes);
+  edgeData=[];const ep=[];
+  for(let shell=0;shell<3;shell++)for(let j=0;j<20;j++){
+   const a=shell*20+j,b=shell*20+(j+1)%20,c=((shell+1)%3)*20+(j%20);
+   [[a,b],[a,c]].forEach(([x,y])=>{
+    const p1=new THREE.Vector3(pos[x*3],pos[x*3+1],pos[x*3+2]),p2=new THREE.Vector3(pos[y*3],pos[y*3+1],pos[y*3+2]);
+    edgeData.push([p1,p2]);ep.push(p1.x,p1.y,p1.z,p2.x,p2.y,p2.z);
+   });
+  }
+  const eg=new THREE.BufferGeometry();eg.setAttribute('position',new THREE.Float32BufferAttribute(ep,3));
+  edges=new THREE.LineSegments(eg,new THREE.LineBasicMaterial({color:0xa78bfa,transparent:true,opacity:.4,blending:THREE.AdditiveBlending,depthWrite:false}));
+  group.add(edges);
+  const P=48,pp=new Float32Array(P*3);
+  pulseData=Array.from({length:P},(_,i)=>({edge:(i*7)%edgeData.length,phase:((i*37)%100)/100,speed:.12+(i%5)*.035}));
+  const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pp,3));
+  pulses=new THREE.Points(pg,new THREE.PointsMaterial({size:.12,color:0x67e8f9,map:sprite,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));
+  group.add(pulses);
+  core=new THREE.Mesh(new THREE.IcosahedronGeometry(.52,1),new THREE.MeshBasicMaterial({color:0xa78bfa,wireframe:true,transparent:true,opacity:.9}));
+  group.add(core);
+  glow=new THREE.Sprite(new THREE.SpriteMaterial({map:sprite,color:0x8b5cf6,transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false}));
+  glow.scale.set(3.2,3.2,1);group.add(glow);
+  const inner=new THREE.Sprite(new THREE.SpriteMaterial({map:sprite,color:0x67e8f9,transparent:true,opacity:.75,blending:THREE.AdditiveBlending,depthWrite:false}));
+  inner.scale.set(1.3,1.3,1);group.add(inner);
+  const sc=document.createElement('canvas');sc.width=sc.height=128;const sg=sc.getContext('2d');
+  sg.clearRect(0,0,128,128);sg.font='800 96px Inter,Arial';sg.textAlign='center';sg.textBaseline='middle';
+  sg.shadowColor='#a78bfa';sg.shadowBlur=18;sg.fillStyle='#f4f1ff';sg.fillText('S',64,68);
+  const letter=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(sc),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+  letter.scale.set(.95,.95,1);letter.position.z=.62;group.add(letter);
+  applyQuality(qualityName);
+ }
+ function resize(){if(!renderer||!stage)return;const w=stage.clientWidth||224,h=stage.clientHeight||224;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+ function applyQuality(name,manual){
+  if(manual)manualQuality=true;
+  qualityName=QUALITY[name]?name:'balanced';localStorage.setItem('spectra.visual.quality',qualityName);
+  const q=QUALITY[qualityName];
+  if(renderer)renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,q.dpr));
+  if(pulses)pulses.geometry.setDrawRange(0,q.pulses);
+  document.body.dataset.graphicsQuality=qualityName;
+  setText('graphicsMode',(document.body.dataset.graphics||'webgl2')+' · '+qualityName);
+  const sel=$('visualQuality');if(sel)sel.value=qualityName;
+ }
+ function panelVisible(){if(!stage)return false;const v=document.body.dataset.view;return (v==='overview'&&stage.id==='systemStage')||(v==='intelligence'&&stage.id==='intelStage')}
+ function updateAdapter(){
+  const snap=VisualAdapter.evaluate();const key=snap.state+'|'+VisualAdapter.clusters.map(c=>snap.clusters[c]).join('');
+  if(key===lastAdapterKey)return;lastAdapterKey=key;
+  const arr=nodes.geometry.attributes.color.array;
+  for(let i=0;i<60;i++){
+   const c=CLUSTER_COLORS[i%6],name=VisualAdapter.clusters[i%6],level=snap.clusters[name]||0;
+   arr[i*3]=c[0]*(.35+level*.9);arr[i*3+1]=c[1]*(.35+level*.9);arr[i*3+2]=c[2]*(.35+level*.9);
+  }
+  nodes.geometry.attributes.color.needsUpdate=true;
+  setText('vizNeuralState',snap.state+(snap.evidence.length?' · '+snap.evidence.length:''));
+ }
+ function frame(t){
+  raf=requestAnimationFrame(frame);
+  if(!panelVisible()||document.hidden||contextLost){last=t;return}
+  const snap=VisualAdapter.evaluate();const state=snap.state;
+  const idle=state==='idle'||state==='unavailable';
+  const cap=idle?(QUALITY[qualityName].cap||33):QUALITY[qualityName].cap;
+  if(cap&&t-capFrame<cap)return;capFrame=t;
+  const dt=Math.min(.05,t-last>0?(t-last)/1000:.016);last=t;
+  const k=INTENSITY[state]===undefined?.12:INTENSITY[state];
+  group.rotation.y+=dt*(.05+k*.42);group.rotation.x=Math.sin(t*.00018)*.1;
+  core.rotation.x+=dt*(.2+k);core.rotation.y+=dt*(.3+k*1.4);
+  glow.material.opacity=.35+k*.55;nodes.material.opacity=.65+k*.4;edges.material.opacity=.22+k*.35;
+  const arr=pulses.geometry.attributes.position.array;const n=QUALITY[qualityName].pulses;
+  for(let i=0;i<n;i++){
+   const p=pulseData[i],[a,b]=edgeData[p.edge],f=(p.phase+t*.00013*p.speed*(1+k*3))%1;
+   arr[i*3]=a.x+(b.x-a.x)*f;arr[i*3+1]=a.y+(b.y-a.y)*f;arr[i*3+2]=a.z+(b.z-a.z)*f;
+  }
+  pulses.geometry.attributes.position.needsUpdate=true;
+  renderer.render(scene,camera);
+  frames++;if(t-fpsStart>1800){
+   const fps=frames*1000/(t-fpsStart);frames=0;fpsStart=t;
+   lowSamples=fps<28?lowSamples+1:0;
+   if(!manualQuality&&lowSamples>=3){if(qualityName==='high')applyQuality('balanced');else if(qualityName==='balanced'&&fps<22)applyQuality('low');lowSamples=0}
+  }
+ }
+ function clearMarks(){document.querySelectorAll('.webgl-active').forEach(e=>e.classList.remove('webgl-active'))}
+ function mount(view){
+  if(!renderer||contextLost)return;
+  const target=view==='overview'?$('systemStage'):view==='intelligence'?$('intelStage'):null;
+  if(!target)return;
+  if(canvas.parentElement!==target){target.appendChild(canvas);stage=target;resize()}
+  clearMarks();
+  const host=target.closest('.system-viz')||target.closest('.intel-stage');
+  if(host)host.classList.add('webgl-active');
+  if(activeReduced())renderer.render(scene,camera);
+ }
+ function init(){
+  if(!window.THREE||!canvas){document.body.dataset.graphics='svg-fallback';return false}
+  try{
+   renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
+   renderer.setClearColor(0x000000,0);build();
+   reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+   stage=$('systemStage');if(stage)stage.appendChild(canvas);
+   resize();window.addEventListener('resize',resize);
+   document.body.dataset.graphics='webgl2';applyQuality(qualityName);
+   mount(document.body.dataset.view||'overview');
+   lastAdapterKey='';updateAdapter();
+   if(!activeReduced())raf=requestAnimationFrame(frame);else renderer.render(scene,camera);
+   return true;
+  }catch(exc){document.body.dataset.graphics='svg-fallback';if(canvas)canvas.style.display='none';return false}
+ }
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;cancelAnimationFrame(raf);document.body.dataset.graphics='context-lost';clearMarks()});
+ canvas.addEventListener('webglcontextrestored',()=>{contextLost=false;document.body.dataset.graphics='webgl2';init()});
+ return {init,mount,setState:s=>{if(activeReduced()&&renderer){updateAdapter();renderer.render(scene,camera)}},
+         setQuality:applyQuality,adapter:VisualAdapter,get renderer(){return document.body.dataset.graphics||'pending'}};
+})();window.SpectraNeural=SpectraNeural;
+SpectraNeural.init();
+$('visualQuality').addEventListener('change',e=>SpectraNeural.setQuality(e.target.value,true));
+$('reduceMotion').addEventListener('change',()=>{
+ if(SpectraNeural.renderer!=='webgl2')return;
+ const c=document.getElementById('neuralCanvas');
+ if($('reduceMotion').checked){SpectraNeural.setState('idle')}
+});
 loadConversations().catch(e=>notify('Conversation history unavailable: '+e.message));
 refreshPortfolio();
 refresh();
