@@ -26,6 +26,46 @@ def _round_to_increment(value: Decimal, increment: Decimal, rounding) -> Decimal
     return units * increment
 
 
+def build_take_profit_market_order(
+    *,
+    trading_pair: str,
+    remaining_quantity: Decimal,
+    fee_inclusive_cost_basis: Decimal,
+    base_amount_increment: Decimal,
+    price_increment: Decimal,
+    account_name: str = "master_account",
+    strategy_origin: str = "TOP_GAINER",
+) -> PaperOrderDraft:
+    """Build the +1.74% net MARKET SELL.
+
+    The fee-aware target is retained as ``limit_price`` for the pre-submission
+    bid check and as the Governor's signed price floor. It is NOT sent as a
+    resting LIMIT price; settlement rejects any fill below that floor.
+    """
+    if strategy_origin != "TOP_GAINER":
+        raise ValueError("fixed take-profit is reserved for TOP_GAINER; TOP_LOSER_REVERSAL uses DTTP/DTSL")
+    if not all(isinstance(v, Decimal) and v.is_finite() and v > ZERO for v in (
+        remaining_quantity, fee_inclusive_cost_basis, base_amount_increment, price_increment
+    )):
+        raise ValueError("take-profit order inputs must be positive finite Decimals")
+    quantity = _round_to_increment(remaining_quantity, base_amount_increment, ROUND_DOWN)
+    if quantity <= ZERO:
+        raise ValueError("remaining quantity rounds below exchange increment")
+    target_gross = gross_sell_notional_for_net_target(fee_inclusive_cost_basis)
+    target_price = _round_to_increment(target_gross / quantity, price_increment, ROUND_UP)
+    body = {
+        "account_name": account_name,
+        "connector_name": "kraken_paper_trade",
+        "trading_pair": trading_pair,
+        "trade_type": "SELL",
+        "strategy_origin": strategy_origin,
+        "amount": str(quantity),
+        "order_type": "MARKET",
+        "position_action": "OPEN",
+    }
+    return PaperOrderDraft(body, target_gross, target_price, quantity)
+
+
 def build_buy_market_order(
     candidate: MarketCandidate,
     *,

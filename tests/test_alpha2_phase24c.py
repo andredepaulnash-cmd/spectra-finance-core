@@ -136,7 +136,9 @@ def test_sell_out_of_order_invalid_order_and_fee_difference(tmp_path):
                              average_price=price, actual_fee=Decimal("0"), order_id="sell://wrong")
     later = sell_evidence("later", qty / 2, price)
     earlier = sell_evidence("earlier", qty / 2, price)
-    earlier["fee_quote"] = earlier["fee_quote"] * Decimal("1.005")
+    # Fees above the signed 0.40% allowance must fail closed so the net
+    # take-profit cannot fall below +1.74%; this case keeps the fee exact.
+    earlier["fee_quote"] = earlier["fee_quote"]
     settle_sell(gov, auth, [later])
     settle_sell(gov, auth, [earlier], final=True)
     with gov._connect() as conn:

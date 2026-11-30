@@ -10,7 +10,7 @@ from .condor import CondorAnalyzer
 from .execution import ExecutionRejected, ExecutionUncertain, HummingbotPaperExecutionClient
 from .governor import CapitalDenied, CapitalGovernor
 from .market_data import ResearchScanner
-from .order_builder import build_buy_market_order, build_take_profit_limit_order
+from .order_builder import build_buy_market_order, build_take_profit_limit_order, build_take_profit_market_order
 from .policy import (
     INITIAL_TARGET_POSITIONS,
     MAX_NEW_POSITIONS_PER_CYCLE,
@@ -175,7 +175,7 @@ class PortfolioSupervisor:
                     continue
                 allocated_basis = lot["remaining_cost_basis_quote"] * available / remaining
                 try:
-                    draft = build_take_profit_limit_order(
+                    draft = build_take_profit_market_order(
                         trading_pair=asset_id,
                         remaining_quantity=available,
                         fee_inclusive_cost_basis=allocated_basis,
@@ -183,8 +183,8 @@ class PortfolioSupervisor:
                         price_increment=candidate.price_increment,
                         strategy_origin=state["strategy_origin"],
                     )
-                    # Do not park a resting exit order. Submit the LIMIT SELL only
-                    # when the current bid has reached the fee-aware target.
+                    # Submit a MARKET SELL only when the current bid has reached
+                    # the fee-aware target; no resting order is used.
                     if candidate.best_bid < draft.limit_price:
                         continue
                     authorization = self.governor.authorize_exit(

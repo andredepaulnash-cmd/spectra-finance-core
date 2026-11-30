@@ -72,7 +72,9 @@ class FakeExecution:
         order_id=f"paper-sell-{self.sell_orders}"
         governor.bind_exit_order_id(authorization.authorization_id,order_id=order_id)
         quantity=Decimal(request_body["amount"])
-        price=Decimal(request_body["price"])
+        # MARKET SELLs carry no resting price; the Governor's signed floor is
+        # the minimum acceptable connector-confirmed fill price.
+        price=Decimal(request_body.get("price") or authorization.minimum_price)
         gross=quantity*price
         fee=gross*Decimal("0.004")
         governor.settle_exit_fill(
@@ -233,7 +235,7 @@ class PortfolioSupervisorTests(unittest.TestCase):
         self.assertEqual(len(state["active_lots"]),1)
         self.assertEqual(execution.orders,0)
 
-    def test_supervisor_submits_fixed_net_take_profit_limit_sell_for_top_gainer(self):
+    def test_supervisor_submits_fixed_net_take_profit_market_sell_for_top_gainer(self):
         self._open_position()
         up=candidate(1,Decimal("104"))
         scanner=FakeScanner([up],snapshots={"COIN1-USDT":up})

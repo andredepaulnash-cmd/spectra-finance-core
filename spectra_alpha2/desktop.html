@@ -1247,7 +1247,7 @@ function renderAssetGroups(rows){
   const phaseName=phase?phase.find(r=>r.vcap_stage&&r.vcap_stage!=='none').vcap_stage:'DCA';
   const chips=all.map(r=>{
    const st=STATE_LABEL[r.state]||r.state;
-   return '<span class="lot-chip" data-lot="'+esc(r.lot_id)+'">'+esc(r.action_id||'LOT')+' · '+esc(st)+' · <b>'+esc(r.quantity)+'</b> · <b>'+pctDisplay(r.numeric&&r.numeric.pnl_percent)+'</b></span>';
+   return '<span class="lot-chip" data-lot="'+esc(r.lot_id)+'">'+esc(r.action_id||'LOT')+' · '+esc(st)+' · <b>'+esc(r.quantity)+'</b> · <b>'+pctDisplay(r.pnl_percent)+'</b></span>';
   }).join('');
   return '<div class="asset-group" data-asset="'+esc(asset)+'">'+
    '<div class="asset-head"><div><div class="asset-name">'+esc(asset)+'</div><div class="asset-phase">Phase: '+esc(phaseName.toUpperCase())+' · '+held.length+' confirmed · '+all.length+' lots · '+reserved+' reserved</div></div>'+
@@ -1288,7 +1288,7 @@ function renderLifecycle(rows){
    '<div class="shard-line"><span>Filled qty</span><b>'+esc(r.quantity)+'</b></div>'+
    '<div class="shard-line"><span>Cost basis</span><b>'+fmtUSD2(r.numeric&&r.numeric.basis)+'</b></div>'+
    '<div class="shard-line"><span>Value</span><b>'+(r.numeric&&r.numeric.value!==null&&r.numeric.value!==undefined?fmtUSD2(r.numeric.value):'—')+'</b></div>'+
-   '<div class="shard-line"><span>Net P&amp;L</span><b class="'+PNL_CLASS(r.numeric&&r.numeric.net)+'">'+fmtUSD2(r.numeric&&r.numeric.net)+' / '+pctDisplay(r.numeric&&r.numeric.pnl_percent)+'</b></div>'+
+   '<div class="shard-line"><span>Net P&amp;L</span><b class="'+PNL_CLASS(r.numeric&&r.numeric.net)+'">'+fmtUSD2(r.numeric&&r.numeric.net)+' / '+pctDisplay(r.pnl_percent)+'</b></div>'+
    '<div class="shard-line"><span>Fees</span><b>'+fmtUSD2(r.buy_fee)+' / '+fmtUSD2(r.sell_fee)+'</b></div></div>';
  }).join('');
  el.innerHTML='<div class="phase-strip">'+phase('PHASE 1 · DCA',dcaSteps.some(s=>!dcaDone.has(s.step_id)),dcaSteps.every(s=>dcaDone.has(s.step_id)))+
@@ -1312,7 +1312,7 @@ function renderPortfolioTable(){
    '<td><span class="state-pill '+esc(r.state)+'">'+esc(st)+'</span></td>'+
    '<td>'+esc(r.quantity)+'</td><td>'+esc(r.average_entry)+'</td><td>'+esc(r.market_price)+'</td>'+
    '<td>'+esc(r.cost_basis)+'</td><td>'+esc(r.market_value)+'</td>'+
-   '<td class="'+cls+'">'+esc(r.unrealized_net)+'</td><td class="'+cls+'">'+pctDisplay(r.numeric&&r.numeric.pnl_percent!==null?r.numeric.pnl_percent:r.pnl_percent)+'</td>'+
+   '<td class="'+cls+'">'+esc(r.unrealized_net)+'</td><td class="'+cls+'">'+pctDisplay(r.pnl_percent)+'</td>'+
    '<td>'+esc(r.buy_fee)+(r.sell_fee!=='0'?' / '+esc(r.sell_fee):'')+'</td><td>'+esc(updated)+'</td><td>›</td></tr>';
  }).join(''));
  setHTML('lotRows',rows.map(r=>'<tr><td>'+esc(r.lot_id)+'</td><td>'+esc(r.asset)+'</td><td>'+esc(STATE_LABEL[r.state]||r.state)+'</td><td>'+esc(r.quantity)+'</td><td>—</td><td>'+esc(r.cost_basis)+'</td></tr>').join(''));
@@ -1325,7 +1325,7 @@ function showPositionDetail(lotId){
  const r=portfolioRows.find(x=>x.lot_id===lotId);if(!r)return;
  const evs=portfolioEvents.filter(e=>e.entity_id===lotId||e.entity_id===r.position_id||e.entity_id===r.lot_id).slice(0,12);
  const calc=r.numeric.net===null?'Unavailable — no fresh price for this exact pair.':
-  'Market value ('+r.quantity+' × '+r.market_price+') − confirmed cost basis '+r.cost_basis+' = '+r.unrealized_net+' ('+pctDisplay(r.numeric&&r.numeric.pnl_percent)+').';
+  'Market value ('+r.quantity+' × '+r.market_price+') − confirmed cost basis '+r.cost_basis+' = '+r.unrealized_net+' ('+pctDisplay(r.pnl_percent)+').';
  const rec=(currentStatus.core&&currentStatus.core.recovery&&currentStatus.core.recovery.steps)||[];
  const completedDca=new Set(r.dca_steps_completed||[]);
  const nextDca=rec.find(s=>s.stage==='DCA'&&!completedDca.has(s.step_id));

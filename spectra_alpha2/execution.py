@@ -622,8 +622,8 @@ class HummingbotPaperExecutionClient:
             raise ExecutionUncertain("exit connector order side is not SELL")
         if str(order.get("trade_type","")).upper() not in ("", "SELL"):
             raise ExecutionUncertain("exit connector order trade type is not SELL")
-        if str(order.get("order_type","")).upper() not in ("", "LIMIT"):
-            raise ExecutionUncertain("exit connector order is not a LIMIT SELL")
+        if str(order.get("order_type","")).upper() not in ("", "MARKET", "LIMIT"):
+            raise ExecutionUncertain("exit connector order is not a MARKET or LIMIT SELL")
         end=datetime.now(timezone.utc)
         trades=await self._search_trades(trading_pair,start_time=started-timedelta(hours=24),end_time=end+timedelta(seconds=2))
         fills=[]

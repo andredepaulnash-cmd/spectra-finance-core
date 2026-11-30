@@ -936,12 +936,18 @@ class CapitalGovernor:
             raise CapitalDenied("exit strategy origin does not match the persisted position")
         if request_body.get("trade_type")!="SELL" or request_body.get("position_action")!="OPEN":
             raise CapitalDenied("exit authorization requires a Kraken spot SELL order")
-        if request_body.get("order_type")!="LIMIT":
-            raise CapitalDenied("exit authorization requires a LIMIT order")
+        order_type=str(request_body.get("order_type") or "").upper()
+        if order_type not in {"MARKET", "LIMIT"}:
+            raise CapitalDenied("exit authorization requires a MARKET or LIMIT paper order")
         amount=Decimal(str(request_body.get("amount")))
-        price=Decimal(str(request_body.get("price")))
-        if amount != Decimal(row["quantity"]) or price < Decimal(row["minimum_price"]):
-            raise CapitalDenied("sell quantity or limit price differs from the authorized take-profit")
+        if amount != Decimal(row["quantity"]):
+            raise CapitalDenied("sell quantity differs from the authorized take-profit")
+        # MARKET SELLs carry no resting price; the signed price floor is still
+        # enforced against connector-confirmed fill prices at settlement.
+        if order_type == "LIMIT":
+            price=Decimal(str(request_body.get("price") or "0"))
+            if price < Decimal(row["minimum_price"]):
+                raise CapitalDenied("limit price differs from the authorized take-profit")
         return _issue_executor_dispatch_receipt(
             request_body=request_body,proposal_id=authorization_id,intent="EXIT",
             amount_quote=Decimal(row["expected_gross_proceeds"]),now=now,
@@ -1063,8 +1069,8 @@ class CapitalGovernor:
                 for item in new_evidence:
                     if item["price"]<minimum_price:
                         raise CapitalDenied("sell fill is below its signed minimum price")
-                    if item["fee"]>item["gross"]*SELL_FEE_RATE*Decimal("1.05"):
-                        raise CapitalDenied("sell fee exceeds the estimated Kraken fee allowance")
+                    if item["fee"]>item["gross"]*SELL_FEE_RATE:
+                        raise CapitalDenied("sell fee exceeds the signed fee allowance; net take-profit cannot be proven")
                 remaining_qty=remaining-new_qty
                 remaining_basis=Decimal(lot["remaining_cost_basis_quote"])-allocated_basis
                 net=new_gross-new_fee
