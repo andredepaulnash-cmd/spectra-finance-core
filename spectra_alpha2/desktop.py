@@ -193,12 +193,17 @@ def _api_health() -> dict:
         return {"online": False, "paper_flags_valid": paper_flags, "detail": str(exc)[:300]}
 
 
+# A busy paper Core can take >12s to build its read-only status snapshot.
+# The previous 8s budget reported a healthy, running Core as offline.
+CORE_STATUS_TIMEOUT_SECONDS = 25
+
+
 def _core_status() -> dict:
     result = subprocess.run(
         _container_command("exec", "spectra-alpha2-core", "python", "-m", "spectra_alpha2", "status"),
         capture_output=True,
         text=True,
-        timeout=8,
+        timeout=CORE_STATUS_TIMEOUT_SECONDS,
         check=False,
     )
     if result.returncode:

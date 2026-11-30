@@ -225,6 +225,8 @@ def summarize(rows: list[dict]) -> dict:
         "breakeven_count": len(breakeven),
         "unpriced_count": len(unpriced),
         "holding_count": len([r for r in rows if r["_held"] > 0]),
+        # Additive presentation metadata: how many holdings have a fresh price.
+        "priced_count": len(priced),
         "pending_count": len([r for r in rows if r["state"] in {"reserved", "pending_exit"}]),
         "exception_count": len([r for r in rows if r["state"] == "reconciliation_exception"]),
         "uncertain_count": len([r for r in rows if r["state"] == "uncertain"]),

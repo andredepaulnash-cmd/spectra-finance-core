@@ -1358,14 +1358,16 @@ async function refreshPortfolio(){
  try{
   const r=await fetch('/api/portfolio',{cache:'no-store'});const d=await r.json();if(!r.ok){const err=new Error(d.error||'Portfolio request failed');err.dataIntegrity=!!d.data_integrity;throw err}
   portfolioRows=d.rows||[];portfolioEvents=d.events||[];lastPortfolio=d;const s=d.summary||{};
-  setText('pfInvested',s.invested_cost_basis||'—');setText('pfValue',s.market_value||'—');
-  setText('pfNet',s.unrealized_net||'—');setClass('pfNet',PNL_CLASS(s.numeric?s.numeric.net:null));
-  setText('pfPct',pctDisplay(s.numeric?s.numeric.net/(s.numeric.invested||1)*100:s.unrealized_percent));setClass('pfPct',PNL_CLASS(s.numeric?s.numeric.net:null));
+  const priced=Number(s.priced_count||0);
+  setText('pfInvested',s.invested_cost_basis||'—');setText('pfValue',priced?(s.market_value||'—'):'—');
+  setText('pfNet',priced?(s.unrealized_net||'—'):'—');setClass('pfNet',priced?PNL_CLASS(s.numeric?s.numeric.net:null):'pnl-flat');
+  setText('pfPct',priced?pctDisplay(s.unrealized_percent):'—');setClass('pfPct',priced?PNL_CLASS(s.numeric?s.numeric.net:null):'pnl-flat');
   setText('pfRealized',s.realized||'—');setText('pfFees',s.total_fees||'—');
   setText('pfWinLoss',(s.profitable_count||0)+' / '+(s.losing_count||0));
   setText('pfFlatUnpriced',(s.breakeven_count||0)+' / '+(s.unpriced_count||0));
-  setText('pfIndicator',s.indicator==='profit'?'PORTFOLIO PROFITABLE':s.indicator==='loss'?'PORTFOLIO AT A LOSS':'NEUTRAL / UNAVAILABLE');
-  setClass('pfIndicator','pill '+(s.indicator==='profit'?'good':s.indicator==='loss'?'bad':''));
+  const noPrices=!priced&&(d.market_feed&&d.market_feed.ticker_count===0);
+  setText('pfIndicator',noPrices?'MARKET DATA UNAVAILABLE':s.indicator==='profit'?'PORTFOLIO PROFITABLE':s.indicator==='loss'?'PORTFOLIO AT A LOSS':'NEUTRAL / UNAVAILABLE');
+  setClass('pfIndicator','pill '+(noPrices?'warn':s.indicator==='profit'?'good':s.indicator==='loss'?'bad':''));
   setText('portfolioCount',(s.holding_count||0)+' confirmed holdings · '+(s.pending_count||0)+' pending · '+(s.exception_count||0)+' exceptions');
   setText('pfErrors',(d.errors||[]).length?(d.errors||[]).join(' · '):'Ledger and market prices are read-only. Freshness threshold: '+(d.market_feed&&d.market_feed.freshness_seconds||120)+'s');
   renderPortfolioTable();refreshStrategyLab();
