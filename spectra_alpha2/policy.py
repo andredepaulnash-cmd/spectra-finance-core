@@ -1,7 +1,9 @@
 """Confirmed Alpha 2.0 portfolio limits and fee-accounting constants.
 
-VCAP shard selection, batching, sizing and recycling remain unconfigured until
-the Architect-approved governor policy is supplied. No DCA ladder is defined.
+DCA and VCAP are Architect-authorized recovery strategies (2026-12-02).
+VCAP uses the latest Architect-approved per-shard ladder: $120/$180/$240/$300/$360
+(total configured VCAP $1,200 per asset across the shard model), 4 configured
+shard slots, max 2 simultaneously active. See recovery.py for ladder.
 """
 from __future__ import annotations
 
@@ -16,7 +18,7 @@ VCAP_RECOVERY_POOL = Decimal("18750")
 # Hard concurrent-position ceiling: RESERVED + OPEN; reject the 75th reservation.
 MAX_OPEN_POSITIONS = 74
 # Initial operating target, not the hard limit; never open positions just to fill it.
-INITIAL_TARGET_POSITIONS = 50
+INITIAL_TARGET_POSITIONS = 74
 # Maximum new positions admitted per cycle; default and upper bound are both 10.
 MAX_NEW_POSITIONS_PER_CYCLE = 10
 INITIAL_ENTRY_NOTIONAL = Decimal("30")
@@ -32,6 +34,16 @@ SELL_FEE_RATE = Decimal("0.004")
 NET_TAKE_PROFIT_RATE = Decimal("0.0174")
 VCAP_OUTER_BOUNDARY = Decimal("-0.24")
 MAX_ACTIVE_VCAP_SHARDS_PER_ASSET = 2
+VCAP_CONFIGURED_SHARDS_PER_ASSET = 4
+# Authoritative VCAP per-shard ladder: (drawdown_trigger, gross_notional_per_active_shard)
+# Latest Architect-approved directive (R-064/D-001): $120/$180/$240/$300/$360, total $1,200.
+VCAP_SHARD_LADDER = (
+    (Decimal("-0.0777"), Decimal("120")),
+    (Decimal("-0.1177"), Decimal("180")),
+    (Decimal("-0.1477"), Decimal("240")),
+    (Decimal("-0.1777"), Decimal("300")),
+    (Decimal("-0.2477"), Decimal("360")),
+)
 
 # The initial-entry pool is shared by all non-recovery entry actions.
 INITIAL_ENTRY_POOL_ACTIONS = frozenset({"ENTRY", "PRESS", "ROTATION"})

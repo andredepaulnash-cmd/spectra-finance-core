@@ -81,6 +81,13 @@ class HummingbotPaperDataClient:
         self._candle_tasks: dict[tuple[str, int], asyncio.Task] = {}
         self.candle_cache_ttl_seconds = 300.0
         self.market_data_diagnostics: dict = {}
+        self._live_overrides: dict[str, dict[str, Any]] = {}
+
+    def apply_live_ticker(self, pair: str, price: float, bid: float | None, ask: float | None, ts: float) -> None:
+        try:
+            self._live_overrides[pair.upper()] = {"price": str(price), "bid": str(bid) if bid else None, "ask": str(ask) if ask else None, "timestamp": ts}
+        except Exception:
+            pass
 
     async def _get(self, path: str, **kwargs: Any) -> Any:
         self.safety.assert_paper_mode()
@@ -119,17 +126,33 @@ class HummingbotPaperDataClient:
             cached = self._tickers_cache["value"]
             fresh = cached is not None and time.monotonic() - self._tickers_cache["at"] < self.ticker_cache_ttl_seconds
             if fresh and not force:
-                return cached
-            if self._tickers_task is None or self._tickers_task.done():
-                self._tickers_task = asyncio.create_task(self._fetch_tickers(force=force or not fresh))
-            task = self._tickers_task
-        try:
-            return await task
-        except Exception:
-            async with self._cache_lock:
-                if self._tickers_task is task:
-                    self._tickers_task = None
-            raise
+                base = cached
+            else:
+                if self._tickers_task is None or self._tickers_task.done():
+                    self._tickers_task = asyncio.create_task(self._fetch_tickers(force=force or not fresh))
+                task = self._tickers_task
+                base = None
+        if base is None:
+            try:
+                base = await task
+            except Exception:
+                async with self._cache_lock:
+                    if self._tickers_task is task:
+                        self._tickers_task = None
+                raise
+        if not self._live_overrides:
+            return base
+        merged = dict(base)
+        now = time.time()
+        for pair, ov in self._live_overrides.items():
+            ts = float(ov.get("timestamp") or 0)
+            if ts and now - ts > 30:
+                continue
+            existing = dict(merged.get(pair) or {})
+            if ts >= float(existing.get("timestamp") or 0):
+                existing.update({k: v for k, v in ov.items() if v is not None})
+                merged[pair] = existing
+        return merged
 
     async def _fetch_rules(self) -> dict[str, dict[str, Any]]:
         result = await self._get(f"/connectors/{PAPER_CONNECTOR}/trading-rules")
@@ -215,7 +238,7 @@ class ResearchScanner:
         max_book_concurrency: int = 8,
         # Bounded candidate volume: an unbounded burst of candle requests against
         # the public Kraken feed produced 504 timeouts and stalled the cycle.
-        max_candidates: int = 50,
+        max_candidates: int = 200,
         change_cache_ttl_seconds: int = 300,
         clock=time.time,
     ):
@@ -232,7 +255,7 @@ class ResearchScanner:
         self.min_change_24h_fraction = min_change_24h_fraction
         self.max_ticker_age_seconds = max_ticker_age_seconds
         self.max_book_concurrency = max_book_concurrency
-        self.max_candidates = max_candidates
+        self.max_candidates = max(1, int(max_candidates))
         self.change_cache_ttl_seconds = change_cache_ttl_seconds
         self.clock = clock
         self._change_cache: dict[str, tuple[float, Decimal]] = {}
@@ -380,19 +403,30 @@ class ResearchScanner:
         now = self.clock()
         preliminary = []
         rejections: list[str] = []
+        discovered = 0
+        quote_filtered = 0
+        rule_missing = 0
+        baseline_measured = 0
         for pair, ticker in tickers.items():
+            discovered += 1
             if not isinstance(ticker, dict):
                 _reject(rejections, "malformed_ticker"); continue
             if "-" not in pair or pair.rsplit("-",1)[1] not in self.entry_quote_assets:
+                quote_filtered += 1
                 _reject(rejections, "quote_filter"); continue
             rule = rules.get(pair)
             if not isinstance(rule, dict):
+                rule_missing += 1
                 _reject(rejections, "rule_missing"); continue
+            # Baseline measurement (cheap, all eligible-by-quote/rule pairs): price/volume/freshness from ticker+rule.
+            baseline_measured += 1
             if _decimal(ticker.get("quote_volume")) < self.min_quote_volume_24h:
                 _reject(rejections, "preliminary_min_quote_volume"); continue
             preliminary.append((pair, ticker, rule))
         preliminary.sort(key=lambda row: _decimal(row[1].get("quote_volume")), reverse=True)
-        preliminary = preliminary[: self.max_candidates]
+        pre_cap_count = len(preliminary)
+        shortlisted = preliminary[: self.max_candidates]
+        cap_excluded = max(0, pre_cap_count - len(shortlisted))
         semaphore = asyncio.Semaphore(self.max_book_concurrency)
 
         async def inspect(row):
@@ -411,7 +445,7 @@ class ResearchScanner:
                 _reject(rejections, "scanner_error")
                 return None
 
-        inspected = await asyncio.gather(*(inspect(row) for row in preliminary))
+        inspected = await asyncio.gather(*(inspect(row) for row in shortlisted))
         candidates = [candidate for candidate in inspected if candidate is not None]
         candidates.sort(
             key=lambda candidate: (
@@ -426,12 +460,28 @@ class ResearchScanner:
         for reason in rejections:
             counts[reason] = counts.get(reason, 0) + 1
         self.last_scan_diagnostics={
-            "result":"scanned", "ticker_count":len(tickers), "rule_count":len(rules),
-            "preliminary_count":len(preliminary), "candidate_count":len(candidates),
-            "rejected_count":len(rejections), "rejection_counts":dict(sorted(counts.items())),
-            "rejection_reasons":list(rejections), "max_candidates":self.max_candidates,
+            "result":"scanned",
+            "generated_at": now,
+            "ticker_count":len(tickers),
+            "rule_count":len(rules),
+            "discovered_markets": discovered,
+            "quote_filtered_markets": quote_filtered,
+            "rule_missing_markets": rule_missing,
+            "baseline_measured_markets": baseline_measured,
+            "eligible_pre_shortlist_count": pre_cap_count,
+            "shortlisted_for_deep_enrichment": len(shortlisted),
+            "shortlist_cap_excluded_count": cap_excluded,
+            "shortlist_cap_applied_after": "baseline_ticker_rule_volume_measurement",
+            "deep_enrichment": "order_book+24h_candle_change (bounded by shortlist cap)",
+            "preliminary_count":len(shortlisted),  # backward compat
+            "candidate_count":len(candidates),
+            "rejected_count":len(rejections),
+            "rejection_counts":dict(sorted(counts.items())),
+            "rejection_reasons":list(rejections),
+            "max_candidates":self.max_candidates,
             "min_quote_volume_24h":str(self.min_quote_volume_24h),
             "entry_quote_assets":sorted(self.entry_quote_assets),
+            "coverage_note": "Baseline measurement (ticker/rule/volume/freshness) computed for all quote+rule eligible markets before shortlist; deep enrichment (order book + 24h candles) limited to shortlist for rate-limit safety.",
         }
         return candidates
 

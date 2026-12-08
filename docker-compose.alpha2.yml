@@ -9,7 +9,7 @@ services:
     ports:
     - 127.0.0.1:8002:8000
     volumes:
-    - /var/home/spectra-entertainment/SpectraFinance-Alpha2/spectra-hummingbot-api/bots:/hummingbot-api/bots:z
+    - /var/home/spectra-entertainment/SpectraFinance-Alpha2/backups/pre_tc_recovery_20261207_145043/bots_fresh:/hummingbot-api/bots:z
     logging:
       driver: json-file
       options:
@@ -19,7 +19,7 @@ services:
     - /var/home/spectra-entertainment/SpectraFinance-Alpha2/spectra-hummingbot-api/.env
     environment:
     - BROKER_HOST=emqx
-    - DATABASE_URL=postgresql+asyncpg://hbot:${POSTGRES_PASSWORD}@postgres:5432/hummingbot_api
+    - DATABASE_URL=postgresql+asyncpg://hbot:${POSTGRES_PASSWORD}@postgres:5432/hummingbot_api_fresh
     networks:
     - emqx-bridge
     depends_on:
@@ -109,9 +109,6 @@ services:
     environment:
       SPECTRA_HB_API_URL: http://hummingbot-api:8000
       SPECTRA_DB_PATH: /data/spectra_alpha2.sqlite3
-      SPECTRA_MAX_POSITIONS: '50'
-      SPECTRA_QUARANTINED_AUTHORIZATION_IDS: '8d4ffbe1-4c69-4520-83f1-53d16f36b10f'
-      SPECTRA_QUARANTINED_ORDER_IDS: 'buy://HYPE-USD/d53ae0e4c69c0fd94647900bfe'
     volumes:
     - spectra-alpha2-core-data:/data
     depends_on:

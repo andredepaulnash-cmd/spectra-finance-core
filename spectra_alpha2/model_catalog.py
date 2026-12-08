@@ -68,6 +68,12 @@ def fetch_catalog(url: str = DEFAULT_OPENROUTER_MODELS_URL, *, timeout: float = 
 
 
 def classify_item(item: dict) -> DiscoveredModel:
+    """Classify a single catalog model into verification/availability state.
+
+    A model qualifies as FREE only when both prompt_price and completion_price
+    are exactly zero. Any other value (missing, ambiguous, nonzero, etc.) makes
+    it NOT free. If pricing cannot be verified, mark UNVERIFIED not FREE.
+    """
     model_id = str(item.get("id") or "")
     pricing = item.get("pricing") if isinstance(item.get("pricing"), dict) else {}
     prompt_raw = pricing.get("prompt")
@@ -118,7 +124,12 @@ def classify_item(item: dict) -> DiscoveredModel:
 
 
 def discover(payload: dict, *, approved_ids: frozenset[str] | None = None) -> dict:
-    """Classify every catalog model into discovery / verification / approval states."""
+    """Classify every catalog model into discovery / verification / approval states.
+
+    Returns a dict with classified models in multiple categories. Discovery and
+    $0 verification do not constitute Architect approval. No inference request
+    is sent to an unapproved candidate.
+    """
     approved_ids = approved_ids or frozenset()
     models = [classify_item(item) for item in (payload or {}).get("data", [])
               if isinstance(item, dict)]
@@ -149,4 +160,154 @@ def discover(payload: dict, *, approved_ids: frozenset[str] | None = None) -> di
         "free_router_note": "openrouter/free advertises $0 and tool/structured support but is a "
                             "dynamic router; Spectra does not auto-enable it because the exact "
                             "model selected per request cannot be verified in advance.",
+    }
+
+
+# ── Refresh scheduler helpers ──────────────────────────────────────────────
+
+REFRESH_SECONDS = 6 * 60 * 60  # 6 hours default
+
+REFRESH_KEY = "spectra_free_model_refresh"
+
+
+def refresh_should_run(cached_at: float | None, *, force: bool = False) -> bool:
+    """Return True if a refresh should run now.
+
+    - If force: always run.
+    - If cached_at is None (no catalog ever fetched): run.
+    - If cached_at is stale (older than REFRESH_SECONDS): run.
+    - Otherwise: don't run.
+    """
+    if force:
+        return True
+    if cached_at is None:
+        return True
+    return time.time() - cached_at >= REFRESH_SECONDS
+
+
+def next_refresh_at(cached_at: float | None) -> float | None:
+    """Compute the next time a refresh should be attempted.
+
+    If cached_at is None, return REFRESH_SECONDS from now.
+    Otherwise return the earliest time >= now that is a multiple of
+    REFRESH_SECONDS after cached_at (so the schedule stays aligned).
+    """
+    now = time.time()
+    if cached_at is None:
+        return now + REFRESH_SECONDS
+    # Align to the 6-hour grid after cached_at
+    grid = ((now - cached_at) // REFRESH_SECONDS) * REFRESH_SECONDS + cached_at
+    if grid <= now:
+        grid += REFRESH_SECONDS
+    return grid
+
+
+def refresh_on_startup(cached_at: float | None, *, force: bool = False) -> bool:
+    """Convenient check for 'should we refresh when the app starts'."""
+    return refresh_should_run(cached_at, force=force)
+
+
+# ── Secret Service integration ────────────────────────────────────────────
+
+def _secret_service_has_key(key_name: str) -> bool:
+    """Check if OS Secret Service stores *key_name*.
+
+    Returns True only when the secret-tool CLI is available and the secret
+    exists; never falls back to environment variables (those are handled
+    separately by the caller if desired).
+    """
+    import shutil
+    tool = shutil.which("secret-tool")
+    if not tool:
+        return False
+    try:
+        # Look for a generic secret item; most distros use a descriptive label.
+        completed = subprocess.run(
+            [tool, "search", "--label", key_name],
+            capture_output=True, text=True, timeout=5,
+        )
+        return completed.returncode == 0 and bool(completed.stdout.strip())
+    except Exception:
+        return False
+
+
+def _secret_service_read_key(key_name: str) -> str | None:
+    """Read the OpenRouter API key from OS Secret Service.
+
+    Returns the secret string if found, or None if the secret does not exist
+    or the CLI is unavailable. Never returns the key as environment variable
+    to avoid leaking it into process listings.
+    """
+    import subprocess
+    import shutil
+    tool = shutil.which("secret-tool")
+    if not tool:
+        return None
+    try:
+        completed = subprocess.run(
+            [tool, "read", "--label", key_name],
+            capture_output=True, text=True, timeout=5,
+        )
+        if completed.returncode == 0 and completed.stdout.strip():
+            return completed.stdout.strip()
+    except Exception:
+        pass
+    return None
+
+
+# ── Provider request with bounded timeout ──────────────────────────────────
+
+def _provider_request_detailed(api_key: str, model_id: str, messages: list[dict],
+                               *, max_tokens: int = 64, timeout: float = 30) -> dict:
+    """Send one bounded inference request to OpenRouter chat completions.
+
+    Returns the parsed JSON response dict, or raises a model_tester.ModelTestError.
+    """
+    from . import model_tester
+    body = {
+        "model": model_id,
+        "messages": messages,
+        "max_tokens": max_tokens,
+    }
+    request = urllib.request.Request(
+        model_tester.OPENROUTER_CHAT_URL,
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "Authorization": "Bearer " + api_key,
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://spectra-finance.local",
+            "X-Title": "Spectra Finance Alpha 2.0",
+        },
+        method="POST",
+    )
+    started = time.monotonic()
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    latency = time.monotonic() - started
+    returned = str(result.get("model") or "")
+    if returned and returned != model_id:
+        raise model_tester.ModelTestError("provider returned a different model than authorized")
+    usage = result.get("usage") or {}
+    cost = usage.get("cost")
+    if cost is not None:
+        try:
+            if Decimal(str(cost)) > 0:
+                raise model_tester.ModelTestError("provider reported a nonzero cost for the test request")
+        except (ValueError, ArithmeticError):
+            raise model_tester.ModelTestError("provider cost evidence is invalid")
+    choices = result.get("choices") or []
+    message = choices[0].get("message", {}) if choices else {}
+    content = str(message.get("content") or "")
+    tool_calls = message.get("tool_calls") or []
+    return {
+        "task": "basic",
+        "model": model_id,
+        "returned_model": returned or model_id,
+        "max_tokens": max_tokens,
+        "latency_seconds": round(latency, 3),
+        "usage": usage,
+        "cost_reported": cost,
+        "content_length": len(content),
+        "tool_calls_demonstrated": len(tool_calls),
+        "ok": True,
     }

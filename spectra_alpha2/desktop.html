@@ -215,32 +215,57 @@ select option{background:#101722;color:var(--text)}
 label.hint{display:inline-flex;flex-direction:column;gap:4px}
 
 /* ── System state visualization (Core online/offline) ──── */
-.system-viz{position:relative;width:180px;height:180px;display:grid;place-items:center;transition:filter .4s,opacity .4s}
-.system-viz svg{width:100%;height:100%;overflow:visible}
+.system-viz{position:relative;width:100%;max-width:none;height:100%;min-height:clamp(420px,48vh,640px);display:grid;place-items:center;transition:filter .4s,opacity .4s}
+.system-viz .sys-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;opacity:.22;pointer-events:none}
+.system-viz.webgl-active .sys-svg{display:none}
 .system-viz .sys-ring{fill:none;stroke-width:1.2;opacity:.55;transform-origin:90px 90px;animation:spin 24s linear infinite}
 .system-viz .sys-ring.r2{animation-duration:15s;animation-direction:reverse;stroke-dasharray:10 8;opacity:.7}
 .system-viz .sys-node{fill:var(--cyan);opacity:.75}
 .system-viz .sys-core{fill:url(#sysCore);filter:drop-shadow(0 0 10px rgba(139,92,246,.55))}
 .system-viz[data-state="offline"]{filter:grayscale(1);opacity:.42}
 .system-viz[data-state="offline"] .sys-ring{animation:none}
+.system-stage{position:absolute;inset:0;z-index:2;width:100%;height:100%}
 
 /* ── Intelligence centerpiece ───────────────────────────── */
 .viz-card{
   background:radial-gradient(circle at 50% 42%,rgba(139,92,246,.11),transparent 58%),var(--grad-surface);
-  border:1px solid rgba(139,92,246,.24);border-radius:var(--radius);padding:18px 20px;min-height:250px;
-  position:relative;overflow:hidden;box-shadow:var(--shadow-soft),inset 0 0 60px -46px var(--violet);
+  border:1px solid rgba(139,92,246,.24);border-radius:var(--radius);padding:16px 18px;min-height:0;
+  position:relative;overflow:visible;box-shadow:var(--shadow-soft),inset 0 0 60px -46px var(--violet);
+  display:flex;flex-direction:column;
 }
 .viz-card::before{
   content:"";position:absolute;top:0;left:16px;right:16px;height:1px;
   background:linear-gradient(90deg,transparent,var(--violet),var(--cyan),transparent);opacity:.7;
 }
 .viz-title{font-size:10px;font-weight:800;color:var(--violet-b);text-transform:uppercase;letter-spacing:.16em;margin-bottom:8px;position:relative;z-index:2}
-.viz-content{display:flex;align-items:center;justify-content:center;min-height:190px;position:relative;z-index:2}
+.viz-content{display:flex;align-items:stretch;justify-content:center;min-height:420px;flex:1;position:relative;z-index:2;overflow:visible}
 .viz-status{
   display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;
   font-size:10.5px;color:var(--muted);margin-top:6px;position:relative;z-index:2;
 }
 .viz-status .val{color:var(--cyan-b);font-weight:700}
+.viz-inspect{padding:10px 12px;border-top:1px solid rgba(255,255,255,.06);font:11px/1.5 Inter,system-ui,sans-serif;color:#cbd5e1;background:linear-gradient(180deg,rgba(10,14,20,.0),rgba(139,92,246,.04))}
+.viz-inspect .viz-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.viz-inspect .viz-chip{cursor:pointer;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.03);color:#cbd5e1;padding:4px 8px;border-radius:999px;font:600 11px Inter,sans-serif;transition:all .18s}
+.viz-inspect .viz-chip:hover{border-color:rgba(103,232,249,.45);color:#e2e8f0}
+.viz-inspect .viz-chip.active{border-color:rgba(103,232,249,.7);background:rgba(34,211,238,.12);color:#67e8f9}
+.viz-fallback{position:absolute;inset:12px;display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:12px;border:1px solid rgba(251,191,36,.35);background:linear-gradient(180deg,rgba(17,24,39,.92),rgba(10,14,20,.94));color:#cbd5e1;z-index:3;overflow:auto}
+.viz-fallback[hidden]{display:none!important}
+.viz-fb-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font:700 13px Inter,sans-serif;color:#f8fafc}
+.viz-fb-badge{font:700 10px Inter,sans-serif;padding:2px 8px;border-radius:999px;color:#fbbf24;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.35)}
+.viz-fb-state{font:11px Inter,sans-serif;color:#94a3b8}
+.viz-fb-list{display:flex;flex-direction:column;gap:6px}
+.viz-fb-row{display:grid;grid-template-columns:112px 1fr 38px;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);color:#e2e8f0;cursor:pointer;text-align:left}
+.viz-fb-row.selected{border-color:rgba(103,232,249,.55);background:rgba(34,211,238,.08)}
+.viz-fb-name{font:600 10px Inter,sans-serif;letter-spacing:.03em;color:#cbd5e1}
+.viz-fb-bar{height:6px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
+.viz-fb-bar i{display:block;height:100%;background:linear-gradient(90deg,#8b5cf6,#22d3ee)}
+.viz-fb-pct{font:600 10px Inter,sans-serif;color:#94a3b8;text-align:right}
+.viz-fb-note{font:10px Inter,sans-serif;color:#fbbf24}
+.page-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:18px 20px;margin-bottom:16px;border:1px solid rgba(139,92,246,.20);border-radius:14px;background:linear-gradient(135deg,rgba(139,92,246,.12),rgba(14,19,28,.7) 45%,rgba(34,211,238,.06));box-shadow:inset 0 1px 0 rgba(167,139,250,.12)}
+.page-hero h2{font-size:22px;font-weight:750;letter-spacing:-.03em;margin:0;color:#f8fafc}
+.page-hero p{font-size:12px;color:var(--muted);margin-top:4px;max-width:760px}
+.page-hero .hero-kicker{font-size:9.5px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--violet-b);margin-bottom:6px}
 .viz-offline{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:160px;color:var(--muted);text-align:center}
 .viz-offline .icon{font-size:30px;margin-bottom:8px;opacity:.5}
 .viz-offline .msg{font-size:12px;color:var(--dim)}
@@ -389,7 +414,127 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
 
 .system-stage{position:absolute;inset:0;z-index:2}
 .system-viz.webgl-active .sys-svg{display:none}
-.system-viz{width:300px;height:300px}
+.system-viz{width:100%;max-width:none;height:100%;min-height:clamp(420px,48vh,640px)}
+.viz-chat{margin-top:14px;border-top:1px solid var(--line);padding-top:12px;position:relative;z-index:4}
+.viz-chat-line{display:flex;gap:8px;align-items:center}
+.viz-chat-line input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line-strong);border-radius:9px;background:var(--panel2);color:var(--text);font:12px/1.4 Inter,sans-serif}
+.viz-chat-output{height:96px;overflow:auto;white-space:pre-wrap;margin-top:8px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:rgba(7,11,17,.82);color:#a9b8ce;font:11px/1.5 ui-monospace,Consolas,monospace}
+.neural-beams{transition:opacity .4s}
+.viz-stage-tag{position:absolute;left:12px;top:10px;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);z-index:4}
+.chart-card{position:relative;padding:16px 18px;min-height:198px}
+.chart-card .chart-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:10px}
+.chart-card .chart-head b{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.chart-card .chart-head span{font-size:10px;color:var(--dim)}
+.chart-svg{width:100%;height:126px;overflow:visible;display:block}
+.chart-bar{fill:url(#chartViolet);opacity:.88;transition:opacity .2s}
+.chart-bar:hover{opacity:1}
+.chart-line{fill:none;stroke:url(#chartCyan);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.chart-area{fill:url(#chartFade);opacity:.5}
+.chart-grid{stroke:rgba(148,163,184,.16);stroke-width:.7}
+.chart-label{fill:var(--dim);font:9px Inter,sans-serif}
+.chart-empty{fill:var(--muted);font:11px Inter,sans-serif}
+.market-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.market-tile{border:1px solid var(--line);border-radius:11px;padding:9px 11px;background:rgba(148,163,184,.04);cursor:pointer;transition:border-color .2s}
+.market-tile:hover{border-color:rgba(103,232,249,.55)}
+.market-tile b{display:block;font-size:12px;color:var(--text)}
+.market-tile span{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+.neural-hud{position:absolute;inset:4px;z-index:3;pointer-events:none;overflow:hidden}
+.neural-hud::before{content:"";position:absolute;inset:0;border:1px solid rgba(103,232,249,.12);border-radius:50%;box-shadow:inset 0 0 42px -20px var(--cyan)}
+.neural-hud::after{content:"";position:absolute;left:50%;top:50%;width:88%;height:88%;transform:translate(-50%,-50%);border:1px dashed rgba(167,139,250,.18);border-radius:50%;animation:hudSpin 44s linear infinite}
+@keyframes hudSpin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+.hud-tag{position:absolute;font-size:8px;letter-spacing:.16em;text-transform:uppercase;color:rgba(167,139,250,.85);text-shadow:0 0 8px rgba(139,92,246,.6)}
+.hud-tag.tl{left:8px;top:12px}.hud-tag.tr{right:8px;top:12px}.hud-tag.bl{left:8px;bottom:12px}.hud-tag.br{right:8px;bottom:12px}
+.hud-sweep{position:absolute;left:50%;top:50%;width:46%;height:1px;transform-origin:left center;background:linear-gradient(90deg,rgba(103,232,249,.65),transparent);animation:hudSweep 7s linear infinite}
+@keyframes hudSweep{to{transform:rotate(360deg)}}
+.intel-stage{width:380px;height:380px}
+@media(max-width:1200px){.intel-stage{width:300px;height:300px}}
+@media(max-height:820px){.intel-stage{width:268px;height:268px}.viz-content{min-height:340px}.viz-chat-output{height:66px}.hero-band{padding:12px 16px}.hero-mark{width:56px;height:56px}}
+
+/* ---- Phase 38/39: compact command-center design system ----------------- */
+.sidebar{padding:14px 10px}
+.sidebar-brand{padding:0 4px 12px;margin-bottom:8px}
+.sidebar-brand .mark{width:34px;height:34px;margin-bottom:8px}
+.sidebar-brand .name{font-size:12px}
+.sidebar-brand .motto{font-size:9px}
+.nav-group{padding:7px 10px 4px}
+.nav-item{padding:7px 9px;margin:1px 0;font-size:11.5px;gap:8px}
+.nav-item .nav-icon{width:16px;font-size:12px}
+.sidebar-foot{font-size:9px;padding-top:10px}
+.main-content{padding:14px 18px 24px}
+.top{margin-bottom:10px;padding-bottom:10px;gap:14px}
+.brand{gap:10px}.orbital-mark{width:34px;height:34px}
+.brand-text .title{font-size:18px}.brand-text .sub{font-size:10px}
+.brand-text .eyebrow{font-size:8.5px}
+.status-pill{padding:5px 10px;font-size:10px}
+.safety{padding:8px 12px;margin-bottom:12px}
+.safety strong{font-size:11px}.safety span{font-size:10px}
+.section{margin:14px 0 8px;padding-bottom:6px}
+.section h2{font-size:12px}.section .sub{font-size:10px}
+.grid{gap:9px;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));margin-bottom:10px}
+.split{gap:10px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-bottom:10px}
+.card{padding:11px 13px;border-radius:10px}
+.metric{font-size:20px;margin-top:4px}.metric.small{font-size:15px}
+.metric-label,.hint{font-size:9.5px}
+.pool{padding:5px 0;font-size:11px}.pool-label{font-size:10px}
+th,td{padding:6px 8px;font-size:11px}table{min-width:560px}
+.table-wrap{max-height:min(54vh,540px)}
+.log{height:130px;padding:10px;font-size:10px}
+.hero-band{padding:10px 14px;margin-bottom:12px;border-radius:12px;gap:14px}
+.hero-mark{width:48px;height:48px}.hero-word{font-size:22px}.hero-word small{font-size:9px;letter-spacing:.32em}.hero-motto{font-size:11px;margin-top:4px}
+.button{padding:6px 10px;font-size:10.5px;border-radius:7px}
+input,select{padding:6px 8px;font-size:11px}
+.viz-card{padding:12px 14px;min-height:auto}
+.chat-output{height:clamp(170px,34vh,400px);padding:10px;font-size:10.5px;line-height:1.5}
+.chat-output.compact{height:clamp(140px,22vh,240px)}
+.viz-chat-output{height:84px}
+.chart-card{min-height:150px;padding:11px 13px}.chart-svg{height:104px}
+.system-viz{width:100%;max-width:none;height:100%;min-height:clamp(420px,48vh,640px)}
+.market-list{gap:6px}.market-tile{padding:6px 8px}
+.footer{margin-top:14px;padding-top:10px;font-size:9.5px}
+.viz-chat{margin-top:9px;padding-top:8px}
+@media(min-width:901px){.sidebar{width:184px;min-width:184px}}
+@media(max-width:900px){.main-content{padding:12px}.grid{gap:8px}}
+@media(max-width:560px){.main-content{padding:10px 8px}.card{padding:9px}}
+
+/* Chat: message history scrolls, composer anchored at the bottom */
+.chat-shell{display:flex;flex-direction:column;min-height:0}
+.chat-shell .chat-output{order:1;flex:1;min-height:120px;height:auto}
+.chat-shell .chat-line{order:2;margin-top:8px}
+.chat-msg{margin:0 0 8px}
+.chat-msg .who{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--violet-b);font-weight:800}
+.chat-msg.user .who{color:var(--cyan-b)}
+.chat-bubble{padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:rgba(148,163,184,.05);white-space:pre-wrap;word-break:break-word}
+.chat-bubble.warn{border-color:rgba(251,191,36,.35);color:#fcd34d}
+.capability-strip{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px}
+.cap-chip{font-size:9px;padding:2px 7px;border-radius:999px;border:1px solid var(--line-strong);color:var(--dim);white-space:nowrap}
+.cap-chip.good{color:#6ee7b7;border-color:rgba(52,211,153,.35);background:rgba(52,211,153,.08)}
+.cap-chip.warn{color:#fcd34d;border-color:rgba(251,191,36,.35);background:rgba(251,191,36,.08)}
+.cap-chip.bad{color:#fda4af;border-color:rgba(251,113,133,.35);background:rgba(251,113,133,.08)}
+
+/* Native in-chart financial visualization. No external scripts or CDN. */
+.chat-chart{border:1px solid rgba(139,92,246,.35);border-radius:10px;background:rgba(7,11,17,.85);padding:9px;margin:8px 0}
+.chart-controls{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px;align-items:center}
+.chart-controls select{padding:4px 6px;font-size:10px;border-radius:6px}
+.chart-controls button{padding:4px 8px;font-size:10px}
+.chart-canvas{width:100%;height:210px;display:block;background:#070b11;border:1px solid var(--line);border-radius:7px}
+.chart-meta{font-size:9.5px;color:var(--muted);margin-top:6px;line-height:1.5}
+.chart-meta b{color:var(--cyan-b)}
+.chart-error{font-size:11px;color:#fcd34d;padding:10px;border:1px solid rgba(251,191,36,.3);border-radius:8px}
+th.sortable{cursor:pointer;user-select:none}
+th.sortable:hover{color:var(--cyan-b)}
+th.sortable .sort-ind{opacity:.4;font-size:9px;margin-left:4px}
+th.sortable.active{color:var(--cyan-b)}
+th.sortable.active .sort-ind{opacity:1}
+.fold{border:1px solid var(--line);border-radius:10px;margin-bottom:10px;background:rgba(148,163,184,.03)}
+.fold>summary{cursor:pointer;list-style:none;padding:8px 12px;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"＋";float:right;color:var(--cyan-b)}
+.fold[open]>summary::after{content:"－"}
+.fold>summary:hover{color:var(--cyan-b)}
+.fold .fold-body{padding:0 12px 12px}
+.button.sell-lot{padding:3px 7px;font-size:9.5px;border-color:rgba(167,139,250,.45)}
+.price-flash{animation:priceFlash .6s ease-out}
+@keyframes priceFlash{0%{background:rgba(103,232,249,.18)}100%{background:transparent}}
 </style>
 </head>
 <body>
@@ -441,9 +586,12 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
   <section class="safety">
    <div class="safety-left">
     <div class="safety-icon">S</div>
-    <div><strong>Paper trading only</strong><br><span>Kraken public market data · simulated execution · no exchange credentials · live execution disabled</span></div>
+    <div><strong>PAPER ONLY — LIVE EXECUTION DISABLED</strong><br><span>Kraken public market data · simulated execution · no exchange credentials · live execution disabled</span></div>
    </div>
-   <span class="pill good">LIVE EXECUTION DISABLED</span>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+    <span class="pill good" id="execModePill" data-bind="execModePill">EXECUTION MODE: UNKNOWN</span>
+    <span class="pill good">LIVE EXECUTION DISABLED</span>
+   </div>
   </section>
 
   <!-- OVERVIEW VIEW -->
@@ -457,22 +605,22 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
      <circle cx="54" cy="17" r="2.2" fill="#67e8f9"/>
     </svg>
     <div><div class="hero-word">SPECTRA<small>FINANCE</small></div><div class="hero-motto"><b>Where Intelligence Commands Capital.</b> &nbsp;·&nbsp; AI-Driven Financial &amp; Capital Management</div></div>
-    <div class="hero-tag"><span class="pill good">PAPER ONLY</span><span class="pill">INTELLIGENCE · PRECISION · PERFORMANCE</span></div>
+    <div class="hero-tag"><span class="pill good">PAPER ONLY — LIVE EXECUTION DISABLED</span><span class="pill" id="heroExecMode" data-bind="heroExecMode">EXECUTION MODE: UNKNOWN</span><span class="pill bad" id="heroDispatchGate" data-bind="heroDispatchGate">DISPATCH: HELD</span><span class="pill">INTELLIGENCE · PRECISION · PERFORMANCE</span></div>
    </div>
    <div class="grid">
     <article class="card"><div class="metric-label">Configured paper equity</div><div class="metric">$25,000</div><div class="hint">Simulated account base (not verified balance)</div></article>
     <article class="card"><div class="metric-label">Initial-entry pool</div><div class="metric" id="initialAvailable" data-bind="initialAvailable">$6,250</div><div class="hint" id="initialHint" data-bind="initialHint">Configured allocation</div></article>
-    <article class="card"><div class="metric-label">VCAP recovery pool</div><div class="metric" id="recoveryAvailable" data-bind="recoveryAvailable">$18,750</div><div class="hint" id="recoveryHint" data-bind="recoveryHint">Configured allocation</div></article>
+    <article class="card"><div class="metric-label">VCAP recovery pool</div><div class="metric" id="recoveryAvailable" data-bind="recoveryAvailable">—</div><div class="hint" id="recoveryHint" data-bind="recoveryHint">Configured allocation; verified available when Core online</div></article>
     <article class="card"><div class="metric-label">Realized P&amp;L</div><div class="metric" id="realized" data-bind="realized">$0.00</div><div class="hint" id="realizedHint" data-bind="realizedHint">Confirmed and reconciled only</div></article>
    </div>
    <div class="section"><h2>Capital intelligence</h2><span class="sub">Allocation, exposure, and position capacity</span></div>
    <div class="split">
     <article class="card">
-     <div class="pool"><span class="pool-label">Initial budget</span><b id="initialBudget" data-bind="initialBudget">$6,250.00</b></div>
+     <div class="pool"><span class="pool-label">Initial budget (configured)</span><b id="initialBudget" data-bind="initialBudget">$6,250.00</b></div>
      <div class="pool"><span class="pool-label">Initial reserved</span><b id="initialReserved" data-bind="initialReserved">—</b></div>
      <div class="pool"><span class="pool-label">Initial spent</span><b id="initialSpent" data-bind="initialSpent">—</b></div>
      <div class="pool"><span class="pool-label">Initial available</span><b id="initialFree" data-bind="initialFree">—</b></div>
-     <div class="pool"><span class="pool-label">Recovery budget</span><b id="recoveryBudget" data-bind="recoveryBudget">$18,750.00</b></div>
+     <div class="pool"><span class="pool-label">Recovery budget (configured)</span><b id="recoveryBudget" data-bind="recoveryBudget">$18,750.00</b></div>
      <div class="pool"><span class="pool-label">Recovery reserved</span><b id="recoveryReserved" data-bind="recoveryReserved">—</b></div>
      <div class="pool"><span class="pool-label">Recovery spent</span><b id="recoverySpent" data-bind="recoverySpent">—</b></div>
      <div class="pool"><span class="pool-label">Recovery available</span><b id="recoveryFree" data-bind="recoveryFree">—</b></div>
@@ -505,6 +653,7 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
         <circle class="sys-core" cx="90" cy="90" r="21"/>
         <text x="90" y="97" text-anchor="middle" fill="#fff" font-family="Inter,sans-serif" font-size="17" font-weight="800">S</text>
        </svg>
+       <div id="vizFallback" class="viz-fallback" hidden aria-live="polite"></div>
       </div>
      </div>
      <div class="viz-status">
@@ -513,8 +662,25 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
       <span>Positions: <span class="val" id="vizPositions" data-bind="vizPositions">—</span> / 50</span>
       <span>Target: <span class="val">50</span> · Max: <span class="val">74</span></span>
      </div>
+     <div class="viz-inspect" id="vizInspect">
+      <div class="viz-chips" id="vizChips"></div>
+      <div id="vizDetail" style="opacity:.92">Select a subsystem to inspect real telemetry.</div>
+     </div>
     </div>
    </div>
+   <div class="section"><h2>Live market &amp; capital telemetry</h2><span class="sub">Real persisted ledger and fresh public Kraken prices</span></div>
+   <div class="split">
+    <article class="card chart-card">
+     <div class="chart-head"><b>Position performance</b><span id="chartPerfMeta">Awaiting confirmed holdings</span></div>
+     <svg class="chart-svg" id="perfChart" viewBox="0 0 520 130" preserveAspectRatio="none" aria-label="Position P&L by asset"></svg>
+    </article>
+    <article class="card chart-card">
+     <div class="chart-head"><b>Capital distribution</b><span id="chartPoolMeta">Governed pools</span></div>
+     <svg class="chart-svg" id="poolChart" viewBox="0 0 520 130" preserveAspectRatio="none" aria-label="Capital pool allocation"></svg>
+    </article>
+   </div>
+   <div class="section"><h2>Market watch</h2><span class="sub" id="marketWatchMeta">Live exact-pair prices from the paper data feed</span></div>
+   <div class="market-list" id="marketWatch"></div>
    <div class="section"><h2>Engine controls</h2><div class="actions">
     <button class="button primary" data-action="start">Start engine</button>
     <button class="button" data-action="stop">Stop engine</button>
@@ -560,14 +726,32 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
     </article>
    </div>
    <div class="section"><h2>Open positions</h2><span class="sub" id="positionCount" data-bind="positionCount">Awaiting ledger</span></div>
-   <article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Position ID</th><th>Status</th><th>Reference</th><th>Committed</th><th>Review</th></tr></thead><tbody id="positionRows" data-bind="positionRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
+   <article class="card table-wrap"><table><thead><tr><th class="sortable" data-sort="asset">Asset<span class="sort-ind">↕</span></th><th class="sortable" data-sort="position_id">Position ID<span class="sort-ind">↕</span></th><th class="sortable" data-sort="status">Status<span class="sort-ind">↕</span></th><th class="sortable" data-sort="reference">Reference<span class="sort-ind">↕</span></th><th class="sortable" data-sort="committed">Committed<span class="sort-ind">↕</span></th><th>Review</th></tr></thead><tbody id="positionRows" data-bind="positionRows"><tr><td colspan="6">Loading positions…</td></tr></tbody></table></article>
    <div class="section"><h2>Core activity log</h2><button class="button" id="logs" data-bind="logs">Refresh logs</button></div>
    <pre class="log" id="logPanel" data-bind="logPanel">Logs will appear here when the Core container is available.</pre>
   </div>
 
   <!-- PORTFOLIO VIEW -->
   <div class="view" id="view-portfolio" data-bind="view-portfolio">
+   <div class="page-hero"><div><div class="hero-kicker">HOLDINGS & PERFORMANCE</div><h2>Portfolio</h2><p>Confirmed positions, independent lots, realized/unrealized performance, and exit lifecycle state — all from governed paper-ledger truth.</p></div><span class="pill good">PAPER LEDGER TRUTH</span></div>
    <div class="section"><h2>Portfolio performance</h2><span class="sub" id="portfolioCount" data-bind="portfolioCount">Awaiting ledger</span></div>
+   <article class="card" id="liveStatusLine" style="margin-bottom:12px">
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:12px">
+     <span>Market data: <b id="mdState" data-bind="mdState" class="pill warn">STALE</b></span>
+     <span>Market update: <b id="mdLastUpdate" data-bind="mdLastUpdate">—</b></span>
+     <span>Portfolio snapshot: <b id="pfSnapshotAt" data-bind="pfSnapshotAt">—</b></span>
+     <span>Confirmed positions: <b id="mdFilled" data-bind="mdFilled">0</b>/<b id="mdTarget" data-bind="mdTarget">50</b></span>
+     <span>Filled lots: <b id="mdFilledLots" data-bind="mdFilledLots">0</b></span>
+     <span>Pending exits: <b id="mdPendingExits" data-bind="mdPendingExits">0</b></span>
+     <span>Submitted awaiting confirm: <b id="mdEntryAwaiting" data-bind="mdEntryAwaiting">0</b></span>
+     <span>Reserved (no dispatch): <b id="mdReserved" data-bind="mdReserved">0</b></span>
+     <span>Vacancies: <b id="mdVacancies" data-bind="mdVacancies">0</b></span>
+     <span>Replacement eligible: <b id="mdReplacementEligible" data-bind="mdReplacementEligible">—</b></span>
+     <span>Vacancy timer: <b id="mdVacancyTimer" data-bind="mdVacancyTimer">—</b></span>
+     <span>Realized P&amp;L: <b id="mdRealized" data-bind="mdRealized">—</b></span>
+     <span>Unrealized P&amp;L: <b id="mdUnrealized" data-bind="mdUnrealized">—</b></span>
+    </div>
+   </article>
    <div class="grid">
     <article class="card"><div class="metric-label">Invested cost basis</div><div class="metric" id="pfInvested" data-bind="pfInvested">—</div><div class="hint">Confirmed fills + entry fees</div></article>
     <article class="card"><div class="metric-label">Market value</div><div class="metric" id="pfValue" data-bind="pfValue">—</div><div class="hint">Fresh public Kraken price</div></article>
@@ -582,12 +766,16 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
    <div class="section"><h2>Positions</h2>
     <span class="sub">
      <select id="pfSort" data-bind="pfSort" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px Inter,sans-serif">
-      <option value="asset">Sort: asset</option><option value="gain">Sort: largest gain</option>
-      <option value="loss">Sort: largest loss</option><option value="value">Sort: position value</option>
+      <option value="pct">Sort: best return</option><option value="pct_asc">Sort: worst return</option>
+      <option value="net">Sort: largest dollar gain</option><option value="net_asc">Sort: largest dollar loss</option>
+      <option value="value">Sort: market value</option><option value="basis">Sort: cost basis</option>
+      <option value="updated">Sort: last update</option><option value="asset">Sort: asset</option>
      </select>
      <select id="pfFilter" data-bind="pfFilter" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:12px Inter,sans-serif">
-      <option value="all">Filter: all</option><option value="profitable">Profitable</option>
-      <option value="losing">Losing</option><option value="pending">Pending / unpriced</option>
+      <option value="holdings">Filter: confirmed holdings</option><option value="all">All records</option><option value="profitable">Gainers</option>
+      <option value="losing">Losers</option><option value="open">Open positions</option>
+      <option value="reserved">Reserved</option><option value="pending">Pending / unpriced</option>
+      <option value="exceptions">Exceptions</option><option value="closed">Closed history</option>
      </select>
      <button class="button" id="pfRefresh" data-bind="pfRefresh">Refresh pricing</button>
     </span>
@@ -597,17 +785,40 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
    <div id="assetGroups"></div>
    <div class="section"><h2>Independent lot ledger</h2><span class="sub">Expand an asset above to inspect its fragments</span></div>
    <article class="card table-wrap"><table>
-    <thead><tr><th>Asset</th><th>State</th><th>Qty</th><th>Avg entry</th><th>Market</th><th>Cost basis</th><th>Value</th><th>Net P&amp;L</th><th>%</th><th>Fees</th><th>Updated</th><th></th></tr></thead>
-    <tbody id="portfolioRows" data-bind="portfolioRows"><tr><td colspan="12">Loading positions…</td></tr></tbody>
+    <thead><tr><th class="sortable" data-sort="asset">Asset<span class="sort-ind">↕</span></th><th class="sortable" data-sort="state">State<span class="sort-ind">↕</span></th><th class="sortable" data-sort="quantity">Qty<span class="sort-ind">↕</span></th><th class="sortable" data-sort="price">Avg entry<span class="sort-ind">↕</span></th><th class="sortable" data-sort="market">Market<span class="sort-ind">↕</span></th><th class="sortable" data-sort="basis">Cost basis<span class="sort-ind">↕</span></th><th class="sortable" data-sort="value">Value<span class="sort-ind">↕</span></th><th class="sortable" data-sort="net">Net P&amp;L<span class="sort-ind">↕</span></th><th class="sortable active" data-sort="pct">%<span class="sort-ind">▼</span></th><th class="sortable" data-sort="fees">Entry fees<span class="sort-ind">↕</span></th><th>Est. exit fee</th><th>Net after fees</th><th class="sortable" data-sort="updated">Updated<span class="sort-ind">↕</span></th><th></th></tr></thead>
+    <tbody id="portfolioRows" data-bind="portfolioRows"><tr><td colspan="14">Loading positions…</td></tr></tbody>
    </table></article>
-   <div class="section"><h2>Position detail</h2><span class="sub">Confirmed fills, fees and calculation</span></div>
+   <details class="fold"><summary>Position detail · confirmed fills, fees and calculation</summary><div class="fold-body">
    <article class="card" id="positionDetail" data-bind="positionDetail">Select a position row to inspect its execution history.</article>
-   <div class="section"><h2>Lot ledger</h2><span class="sub">Independent lots; reserved capital is not a holding</span></div>
-   <article class="card table-wrap"><table><thead><tr><th>Lot ID</th><th>Asset</th><th>State</th><th>Filled qty</th><th>Remaining qty</th><th>Cost basis</th></tr></thead><tbody id="lotRows" data-bind="lotRows"><tr><td colspan="6">Loading lots…</td></tr></tbody></table></article>
+   </div></details>
+   <div class="section"><h2>Lot ledger</h2><span class="sub">Independent lots; reserved capital is not a holding. Immediate exit policy: each confirmed lot is sold when net return reaches +1.74%. No holding-period delay.</span></div>
+   <article class="card table-wrap"><table><thead><tr><th>Lot ID</th><th>Asset</th><th>State</th><th>Filled qty</th><th>Remaining qty</th><th>Cost basis</th><th>Net %</th><th>Threshold</th><th>Eligibility</th><th>Price freshness</th><th>Est exit fee</th><th>Actual exit fee</th><th>Exit auth/order</th></tr></thead><tbody id="lotRows" data-bind="lotRows"><tr><td colspan="13">Loading lots…</td></tr></tbody></table></article>
+   <div class="section"><h2>Pending exits</h2><span class="sub" id="pendingExitCount" data-bind="pendingExitCount">—</span></div>
+   <article class="card table-wrap"><table><thead><tr><th>Lot</th><th>Asset</th><th>Order</th><th>Status</th><th>Submitted qty</th><th>Filled</th><th>Remaining</th><th>Age</th><th>Last recon</th></tr></thead><tbody id="pendingExitRows" data-bind="pendingExitRows"><tr><td colspan="9">No pending exits.</td></tr></tbody></table></article>
+   <div class="section"><h2>Reservations / entries</h2><span class="sub" id="reservationCount" data-bind="reservationCount">—</span></div>
+   <article class="card table-wrap"><table><thead><tr><th>Reservation</th><th>Asset</th><th>Status</th><th>Age</th><th>Timeout</th><th>Order</th><th>Reason</th></tr></thead><tbody id="reservationRows" data-bind="reservationRows"><tr><td colspan="7">No active reservations.</td></tr></tbody></table></article>
+   <div class="section"><h2>Closed history / protected records</h2><span class="sub" id="historyCount" data-bind="historyCount">—</span></div>
+   <article class="card table-wrap"><table><thead><tr><th>Asset</th><th>Lot</th><th>State</th><th>Qty</th><th>Cost basis</th><th>Realized P&amp;L</th><th>Fees</th><th>Reason</th></tr></thead><tbody id="historyRows" data-bind="historyRows"><tr><td colspan="8">No closed or protected records.</td></tr></tbody></table></article>
+   <div class="section"><h2>Paper Trading Reset — $25,000 Paper Account</h2><span class="sub">Explicit paper-only reset for fresh test cycles</span></div>
+   <article class="card" id="resetCard">
+    <div class="hint" id="resetPreviewText">Loading reset preview…</div>
+    <div class="hint" style="margin-top:8px">This resets disposable paper-trading state only (simulated orders/fills/positions/lots/reservations/paper balances/ledger test state) for connector <b>kraken_paper_trade</b>. It preserves source code, DB schema/migrations, configuration, credentials/Secret Service entries, DCA/VCAP/strategy config, model registry, and reset audit history. Live execution must remain disabled. No automatic reset occurs on startup.</div>
+    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+     <input id="resetConfirmInput" placeholder="Type RESET PAPER TRADING STATE" style="padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);min-width:280px" />
+     <button class="btn" id="resetPreviewBtn" type="button">Refresh preview</button>
+     <button class="btn danger" id="resetExecuteBtn" type="button">Execute paper reset</button>
+    </div>
+    <div class="hint" id="resetResult" style="margin-top:10px"></div>
+   </article>
+   <div class="section"><h2>DCA/VCAP Recovery Stages (read-only)</h2><span class="sub" id="recoveryStageCount" data-bind="recoveryStageCount">—</span></div>
+   <article class="card table-wrap"><table><thead><tr><th>Position</th><th>Step</th><th>Stage</th><th>Status</th><th>Lifecycle</th><th>Reservation</th><th>Order</th><th>Updated</th></tr></thead><tbody id="recoveryStageRows" data-bind="recoveryStageRows"><tr><td colspan="8">No recovery stages.</td></tr></tbody></table></article>
+   <div class="section"><h2>Per-Slot Vacancy / Replacement</h2><span class="sub" id="slotStateCount" data-bind="slotStateCount">—</span></div>
+   <article class="card table-wrap"><table><thead><tr><th>Slot</th><th>Status</th><th>Vacant since</th><th>Eligible in</th><th>Idempotency key</th></tr></thead><tbody id="slotStateRows" data-bind="slotStateRows"><tr><td colspan="5">No slot state.</td></tr></tbody></table></article>
   </div>
 
   <!-- MARKETS VIEW -->
   <div class="view" id="view-markets" data-bind="view-markets">
+   <div class="page-hero"><div><div class="hero-kicker">DISCOVERY & FRESHNESS</div><h2>Markets</h2><p>Kraken public market discovery, freshness, spread/volume filters, and candidate diagnostics. No live exchange credentials.</p></div><span class="pill good">PUBLIC DATA ONLY</span></div>
    <div class="section"><h2>Market discovery</h2><span class="sub">Scanner candidates and rejection diagnostics</span></div>
    <div class="grid">
     <article class="card"><div class="metric-label">Discovered markets</div><div class="metric" id="discoveredMarkets" data-bind="discoveredMarkets">—</div><div class="hint">From last scan</div></article>
@@ -615,6 +826,21 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
     <article class="card"><div class="metric-label">Min quote volume</div><div class="metric" id="minQuoteVolume" data-bind="minQuoteVolume">—</div><div class="hint">Configured threshold (quote-asset units)</div></article>
     <article class="card"><div class="metric-label">Max spread</div><div class="metric" id="maxSpread" data-bind="maxSpread">—</div><div class="hint">Configured ceiling</div></article>
    </div>
+   <div class="section"><h2>Universe pipeline (read-only)</h2><span class="sub">Baseline measured before shortlist; deep enrichment bounded</span></div>
+   <article class="card">
+    <div class="pool"><span class="pool-label">Scanner status</span><b id="muScannerStatus">—</b></div>
+    <div class="pool"><span class="pool-label">Last scan</span><b id="muLastScan">—</b></div>
+    <div class="pool"><span class="pool-label">Discovered (tickers)</span><b id="muDiscovered">—</b></div>
+    <div class="pool"><span class="pool-label">Baseline measured (ticker/rule/volume)</span><b id="muBaseline">—</b></div>
+    <div class="pool"><span class="pool-label">Eligible pre-shortlist</span><b id="muEligiblePre">—</b></div>
+    <div class="pool"><span class="pool-label">Shortlisted for deep enrichment</span><b id="muShortlisted">—</b></div>
+    <div class="pool"><span class="pool-label">Excluded by shortlist cap</span><b id="muCapExcluded">—</b></div>
+    <div class="pool"><span class="pool-label">Ranked candidates (deep-enriched)</span><b id="muRanked">—</b></div>
+    <div class="pool"><span class="pool-label">Stale/missing (baseline/candles)</span><b id="muStaleMissing">—</b></div>
+    <div class="pool"><span class="pool-label">Cap applied after</span><b id="muCapAfter">—</b></div>
+    <div class="hint" id="muCoverageNote" style="margin-top:12px">Loading market-universe snapshot…</div>
+   </article>
+
    <div class="section"><h2>Market data status</h2><span class="sub">Kraken paper connector and public data</span></div>
    <article class="card">
     <div class="pool"><span class="pool-label">Execution connector</span><b class="pill good">kraken_paper_trade</b></div>
@@ -627,6 +853,7 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
 
   <!-- CAPITAL VIEW -->
   <div class="view" id="view-capital" data-bind="view-capital">
+   <div class="page-hero"><div><div class="hero-kicker">ALLOCATION & RECONCILIATION</div><h2>Capital</h2><p>INITIAL and RECOVERY pools, reserved/spent/available capital, fee reserves, and reconciled settlement — controlled by CapitalGovernor.</p></div><span class="pill good">GOVERNOR CONTROLLED</span></div>
    <div class="section"><h2>Capital allocation</h2><span class="sub">Governor pools and reserves</span></div>
    <div class="split">
     <article class="card">
@@ -672,25 +899,30 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
 
   <!-- INTELLIGENCE VIEW -->
   <div class="view" id="view-intelligence" data-bind="view-intelligence">
+   <div class="page-hero"><div><div class="hero-kicker">AI ANALYSIS</div><h2>Intelligence</h2><p>OpenRouter free-model analysis with truthful availability, rate-limit handling, and no trading authority. Intelligence informs; CapitalGovernor authorizes.</p></div><span class="pill">FREE MODELS ONLY</span></div>
    <div class="section"><h2>Spectra Intelligence</h2><span class="sub">AI-driven financial analysis · OpenRouter free models only</span></div>
    <div class="split">
     <article class="card">
+     <div class="chat-shell">
+     <div class="capability-strip" data-bind="capabilityStrip"></div>
      <div class="chat-line">
-      <select id="convList__2" data-bind="convList">
+      <select id="convList__2" data-bind="convList" aria-label="Conversation">
        <option value="">— new conversation —</option>
       </select>
-      <input id="chatInput__2" data-bind="chatInput" type="text" placeholder="Ask Spectra about portfolio, markets, or system status…" style="flex:1">
+      <input id="chatInput__2" data-bind="chatInput" type="text" placeholder="Ask Spectra · e.g. Show me a BTC chart" style="flex:1">
       <button class="button primary" id="chatSend__2" data-bind="chatSend">Send</button>
       <button class="button" id="newChat__2" data-bind="newChat">New</button>
      </div>
-     <div id="chatOutput__2" data-bind="chatOutput" class="chat-output">Intelligence workspace ready. OpenRouter free models only. No paid fallback. Core status: offline. Chat works independently.</div>
+     <div id="chatOutput__2" data-bind="chatOutput" class="chat-output">Intelligence ready. Chat, public market data and charts work independently of the trading Core. Approved $0 models only.</div>
      <div class="chat-meta" data-bind="intelModelLine">Model: — · Free models only · No paid fallback</div>
+     </div>
     </article>
     <div class="viz-card">
      <div class="viz-title">Spectra Intelligence Core</div>
      <div class="viz-content">
       <div class="orbital-viz" id="intelOrbital" data-bind="intelOrbital" data-state="idle">
        <div class="intel-stage" id="intelStage">
+        <div class="neural-hud" aria-hidden="true"><span class="hud-tag tl">analyze</span><span class="hud-tag tr">govern</span><span class="hud-tag bl">execute</span><span class="hud-tag br">recover</span><div class="hud-sweep"></div></div>
         <canvas class="neural-canvas" id="neuralCanvas" aria-label="Spectra Intelligence neural visualization"></canvas>
         <svg class="neural-svg" viewBox="0 0 250 250" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
          <defs>
@@ -734,6 +966,14 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
       <span>Model: <span class="val" id="intelCoreModel" data-bind="intelCoreModel">Free only</span></span>
       <span>Core: <span class="val" id="intelCore" data-bind="intelCore">Offline</span></span>
      </div>
+     <div class="viz-chat">
+      <div class="viz-stage-tag">Live intelligence link · approved $0 models only</div>
+      <div class="viz-chat-line">
+       <input id="chatInput__3" data-bind="chatInput" type="text" placeholder="Ask Spectra while you watch the core…" aria-label="Ask Spectra">
+       <button class="button primary" id="chatSend__3" data-bind="chatSend">Ask</button>
+      </div>
+      <div id="chatOutput__3" data-bind="chatOutput" class="chat-output viz-chat-output">Intelligence link ready. No paid fallback.</div>
+     </div>
     </div>
    </div>
 
@@ -763,6 +1003,7 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
 
   <!-- SYSTEM VIEW -->
   <div class="view" id="view-system" data-bind="view-system">
+   <div class="page-hero"><div><div class="hero-kicker">OPERATIONS & DIAGNOSTICS</div><h2>System</h2><p>Core/service health, cycle stages, scheduler, connector status, market freshness, and runtime diagnostics. Paper-only safeguards remain visible.</p></div><span class="pill good">PAPER-ONLY RUNTIME</span></div>
    <div class="section"><h2>System health</h2><span class="sub">Service status and diagnostics</span></div>
    <div class="split">
     <article class="card">
@@ -800,6 +1041,7 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
 
   <!-- RECOVERY VIEW -->
   <div class="view" id="view-recovery" data-bind="view-recovery">
+   <div class="page-hero"><div><div class="hero-kicker">DCA · MEAN RECOVERY · VCAP</div><h2>Recovery</h2><p>Recovery stages, shard limits, outer boundary, and manual-review state. Strategy values are read-only and never changed by this UI.</p></div><span class="pill warn">MANUAL REVIEW AT -24%</span></div>
    <div class="section"><h2>Recovery status</h2><span class="sub">VCAP recovery and position recovery</span></div>
    <article class="card">
     <div class="pool"><span class="pool-label">Recovery engine</span><b id="recoveryPolicy" data-bind="recoveryPolicy" class="pill">Checking</b></div>
@@ -848,6 +1090,7 @@ label.hint{display:inline-flex;flex-direction:column;gap:4px}
 
   <!-- SETTINGS VIEW -->
   <div class="view" id="view-settings" data-bind="view-settings">
+   <div class="page-hero"><div><div class="hero-kicker">CONFIGURATION & DIAGNOSTICS</div><h2>Settings</h2><p>Application information, runtime preferences, and safety-visible configuration. No live trading controls are exposed.</p></div><span class="pill good">SAFETY LOCKED</span></div>
    <div class="section"><h2>Settings</h2><span class="sub">Application information and operating preferences</span></div>
    <div class="split">
     <article class="card">
@@ -954,6 +1197,121 @@ const pctDisplay=value=>{
 };
 function notify(message){const t=$('toast');t.textContent=message;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),4200)}
 
+/* Phase 39: real public market data, rendered natively inside the chat.
+   The application retrieves and validates the data; the model only explains it. */
+const CHART_ASSETS=[['BTC/USD','BTC/USD'],['BTC/USDT','BTC/USDT'],
+ ['ETH/USD','ETH/USD'],['SOL/USD','SOL/USD'],['ADA/USD','ADA/USD'],
+ ['XRP/USD','XRP/USD'],['DOGE/USD','DOGE/USD']];
+const CHART_INTERVALS=[['1m','1m'],['5m','5m'],['15m','15m'],['1h','1h'],['4h','4h'],['1d','1d'],['1w','1w']];
+const CHART_PERIODS=[['24h','24h'],['7d','7d'],['30d','30d']];
+const CHART_TYPES=[['candlestick','Candles'],['line','Line'],['volume','Volume'],['combo','Price+vol']];
+function chartSelect(options,value,label,key){
+ return '<select data-c="'+esc(key)+'" aria-label="'+esc(label)+'">'+options.map(([v,t])=>
+  '<option value="'+esc(v)+'"'+(v===value?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select>';
+}
+function appendChatText(out,role,text,warn){
+ if(!out)return;
+ const msg=document.createElement('div');msg.className='chat-msg '+(role==='user'?'user':'assistant');
+ const who=document.createElement('div');who.className='who';who.textContent=role==='user'?'You':'Spectra';
+ const bubble=document.createElement('div');bubble.className='chat-bubble'+(warn?' warn':'');bubble.textContent=text;
+ msg.append(who,bubble);out.appendChild(msg);out.scrollTop=out.scrollHeight;
+}
+function clearChat(){$$('chatOutput').forEach(e=>{e.innerHTML='';e.scrollTop=0})}
+function utcLabel(ts){return new Date(Number(ts)*1000).toISOString().slice(0,16).replace('T',' ')+' UTC'}
+function drawSpectraChart(svg,dataset,type){
+ const C=dataset.candles||[];
+ if(!C.length){svg.innerHTML='<text class="chart-empty" x="20" y="100">No verified candles available</text>';return}
+ const W=720,H=210,left=48,right=8,top=8,priceBottom=162,volTop=172,volBottom=196,axisY=207;
+ const hi=Math.max(...C.map(c=>c.high)),lo=Math.min(...C.map(c=>c.low));
+ const span=(hi-lo)||Math.max(hi*0.001,0.0001),low=lo-span*0.04,high=hi+span*0.04;
+ const vy=v=>priceBottom-((v-low)/(high-low))*(priceBottom-top);
+ const maxVol=Math.max(...C.map(c=>c.volume),1e-9);
+ const step=(W-left-right)/C.length,bw=Math.max(1,Math.min(12,step*0.62));
+ const defs='<defs><linearGradient id="scArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3ee" stop-opacity=".38"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient>'+
+  '<linearGradient id="scLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#67e8f9"/></linearGradient></defs>';
+ let grid='';
+ for(let i=0;i<=4;i++){
+  const y=top+i*(priceBottom-top)/4,v=high-i*(high-low)/4;
+  grid+='<line x1="'+left+'" y1="'+y.toFixed(1)+'" x2="'+(W-right)+'" y2="'+y.toFixed(1)+'" stroke="rgba(148,163,184,.16)" stroke-width=".7"/>'+
+   '<text x="4" y="'+(y+3).toFixed(1)+'" fill="#6b7a91" font-size="9" font-family="Inter,sans-serif">'+v.toFixed(v<10?4:2)+'</text>';
+ }
+ let body='';
+ if(type==='candlestick'){
+  C.forEach((c,i)=>{
+   const x=left+i*step+step/2,yh=vy(c.high),yl=vy(c.low),yo=vy(c.open),yc=vy(c.close);
+   const up=c.close>=c.open,color=up?'#a78bfa':'#fb7185';
+   const title=esc(utcLabel(c.timestamp))+' O '+c.open+' H '+c.high+' L '+c.low+' C '+c.close+' V '+c.volume.toFixed(4);
+   body+='<g><title>'+title+'</title><line x1="'+x.toFixed(1)+'" y1="'+yh.toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+yl.toFixed(1)+'" stroke="'+color+'" stroke-width="1"/>'+
+    '<rect x="'+(x-bw/2).toFixed(1)+'" y="'+Math.min(yo,yc).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(1.2,Math.abs(yc-yo)).toFixed(1)+'" fill="'+color+'" opacity=".92" rx="1"/></g>';
+  });
+ }else{
+  const pts=C.map((c,i)=>(left+i*step+step/2).toFixed(1)+','+vy(c.close).toFixed(1));
+  const line='<polyline points="'+pts.join(' ')+'" fill="none" stroke="url(#scLine)" stroke-width="2" stroke-linejoin="round"/>';
+  const area='<polygon points="'+left+','+priceBottom+' '+pts.join(' ')+' '+(W-right)+','+priceBottom+'" fill="url(#scArea)"/>';
+  if(type==='line')body=area+line;
+  else body=line;
+  C.forEach((c,i)=>{const x=left+i*step+step/2;body+='<circle cx="'+x.toFixed(1)+'" cy="'+vy(c.close).toFixed(1)+'" r="1.6" fill="#67e8f9"><title>'+esc(utcLabel(c.timestamp))+' · '+c.close+'</title></circle>'});
+ }
+ if(type==='volume'||type==='combo'||type==='candlestick'){
+  C.forEach((c,i)=>{
+   const x=left+i*step+step/2,h=Math.max(1,(c.volume/maxVol)*(volBottom-volTop));
+   body+='<rect x="'+(x-bw/2).toFixed(1)+'" y="'+(volBottom-h).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+h.toFixed(1)+'" fill="'+(c.close>=c.open?'#22d3ee':'#fb7185')+'" opacity=".35"><title>'+esc(utcLabel(c.timestamp))+' · volume '+c.volume.toFixed(4)+'</title></rect>';
+  });
+  body+='<line x1="'+left+'" y1="'+(volBottom+2)+'" x2="'+(W-right)+'" y2="'+(volBottom+2)+'" stroke="rgba(148,163,184,.18)" stroke-width=".7"/>';
+ }
+ const labels='<text x="'+left+'" y="'+axisY+'" fill="#6b7a91" font-size="9" font-family="Inter,sans-serif">'+esc(utcLabel(C[0].timestamp))+'</text>'+
+  '<text x="'+(W-right)+'" y="'+axisY+'" text-anchor="end" fill="#6b7a91" font-size="9" font-family="Inter,sans-serif">'+esc(utcLabel(C[C.length-1].timestamp))+'</text>'+
+  '<text x="'+(left+4)+'" y="'+(volTop+9)+'" fill="#6b7a91" font-size="8" font-family="Inter,sans-serif">VOL</text>';
+ svg.innerHTML=defs+grid+body+labels;
+}
+function appendChatChart(out,chart){
+ if(!out)return;
+ const wrap=document.createElement('div');wrap.className='chat-chart';
+ if(!chart||!chart.ok){
+  wrap.innerHTML='<div class="chart-error">No chart rendered. '+esc(chart&&chart.detail||'Verified public market data was unavailable.')+'</div>';
+  out.appendChild(wrap);out.scrollTop=out.scrollHeight;return;
+ }
+ const d=chart.dataset,st=d.stats;
+ const pair=chart.requested_pair;
+ const currentType=chart.type||'candlestick';
+ const controls='<div class="chart-controls">'+
+  chartSelect(CHART_ASSETS,pair,'Trading pair','pair')+chartSelect(CHART_INTERVALS,d.interval_label,'Timeframe','interval')+
+  chartSelect(CHART_PERIODS,d.period,'Period','period')+chartSelect(CHART_TYPES,currentType,'Chart type','type')+
+  '<button class="button" data-c="refresh">Refresh</button></div>';
+ wrap.innerHTML=controls+'<svg class="chart-canvas" viewBox="0 0 720 210" preserveAspectRatio="none" role="img" aria-label="'+esc(pair)+' '+esc(currentType)+' chart"></svg><div class="chart-meta"></div>';
+ const meta=()=>{
+  const el=wrap.querySelector('.chart-meta');
+  const notes=(chart.notes||[]).length?' · '+esc((chart.notes||[]).join(' · ')):'';
+  el.innerHTML='<b>'+esc(pair)+'</b> ('+esc(d.pair)+') · '+esc(d.interval_label)+' candles · '+esc(d.period)+' · '+d.candle_count+' complete candles · '+esc(d.source)+' · updated '+esc(utcLabel(d.fetched_at))+
+   ' · price '+Number(st.current_price).toFixed(4)+' · change '+(st.change_percent>=0?'+':'')+Number(st.change_percent).toFixed(2)+'%'+
+   ' · high '+Number(st.period_high).toFixed(4)+' · low '+Number(st.period_low).toFixed(4)+notes;
+ };
+ const draw=()=>{drawSpectraChart(wrap.querySelector('.chart-canvas'),d,wrap.querySelectorAll('select[data-c]')[3].value);meta()};
+ draw();
+ async function refresh(){
+  const sel=wrap.querySelectorAll('select[data-c]');
+  const q=new URLSearchParams({pair:sel[0].value,interval:sel[1].value,period:sel[2].value,type:sel[3].value});
+  try{
+   const r=await fetch('/api/market/chart?'+q.toString(),{cache:'no-store'});const next=await r.json();
+   if(!next.ok){wrap.querySelector('.chart-meta').textContent='Refresh failed: '+(next.detail||next.error||'unknown');return}
+   chart=next;sel[1].value=next.dataset.interval_label;sel[2].value=next.dataset.period;sel[3].value=next.type;draw();
+  }catch(e){wrap.querySelector('.chart-meta').textContent='Refresh failed: '+e.message}
+ }
+ wrap.querySelectorAll('[data-c]').forEach(el=>el.addEventListener('change',refresh));
+ out.appendChild(wrap);out.scrollTop=out.scrollHeight;
+}
+function renderCapabilities(caps){
+ const items=[['intelligence_chat','Chat'],['selected_model','Model'],['market_data','Market data'],
+  ['visualization','Charts'],['trading_core','Trading Core'],['paper_api','Paper API']];
+ const html=items.map(([key,label])=>{
+  const c=caps&&caps[key],available=c&&c.available===true;
+  const cls=available?'good':(c&&c.available===false?'bad':'warn');
+  const state=available?'ready':(c&&c.available===false?'offline':'checking');
+  return '<span class="cap-chip '+cls+'" title="'+esc(c&&c.detail||'')+'">'+label+': '+state+'</span>';
+ }).join('');
+ $$('capabilityStrip').forEach(e=>e.innerHTML=html);
+}
+
 /* Intelligence visualization follows actual application state only.
    LISTENING is driven by real user input; no audio activity is fabricated. */
 const INTEL_STATE_LABEL={idle:'Idle',listening:'Listening',thinking:'Thinking',analyzing:'Analyzing',delegating:'Delegating',responding:'Responding',unavailable:'Unavailable'};
@@ -1013,7 +1371,7 @@ function armConnectionWatchdog(){
   if(connectionState==='connecting'){
    setConnectionState('disconnected','Status check timed out. Retrying automatically.');
   }
- },12000);
+ },20000);
 }
 function scheduleNextPoll(delay){
  clearTimeout(pollTimer);
@@ -1047,52 +1405,77 @@ function renderStatus(data){
  currentStatus=data;
  const api=data.api||{},core=data.core||{},portfolio=core.portfolio||{},pools=portfolio.pools||{},initial=pools.INITIAL||{},recovery=pools.RECOVERY||{};
  const offline=!data.core_online;
- renderCapitalBars(pools,offline);
+ const hasPortfolio = portfolio && Object.keys(portfolio).length>0;
+ const execMode = String(data.execution_mode || (core&&core.execution_mode) || 'UNKNOWN').toUpperCase();
+ setText('execModePill', 'EXECUTION MODE: ' + execMode);
+ setClass('execModePill', 'pill ' + (execMode==='CONNECTED_PAPER_EXECUTION'?'good':(execMode==='CONNECTED_READ_ONLY'?'warn':'bad')));
+ setText('heroExecMode', 'EXECUTION MODE: ' + execMode);
+ setClass('heroExecMode', 'pill ' + (execMode==='CONNECTED_PAPER_EXECUTION'?'good':(execMode==='CONNECTED_READ_ONLY'?'warn':'bad')));
+ const gate = d.dispatch_gate || {};
+ const held = d.dispatch_held !== false;
+ setText('heroDispatchGate', held ? 'DISPATCH: HELD' : 'DISPATCH: AUTHORIZED');
+ setClass('heroDispatchGate', 'pill ' + (held ? 'bad' : 'warn'));
+ const gateReason = gate.reason ? (' — ' + gate.reason) : '';
+ const gateEl = document.getElementById('heroDispatchGate');
+ if (gateEl) gateEl.title = (held ? 'No new orders may be dispatched.' : 'Operator-authorized dispatch.') + gateReason;
+ renderCapitalBars(pools, offline && !hasPortfolio);
  setText('apiStatus', api.online&&api.paper_flags_valid?'Online · paper':'Unavailable');
  setClass('apiStatus', 'pill '+(api.online&&api.paper_flags_valid?'good':'bad'));
- setText('coreStatus', data.core_online?'Online':'Unavailable');
+ setText('coreStatus', data.core_online?'Online':'Offline / unavailable');
  setClass('coreStatus', 'pill '+(data.core_online?'good':'bad'));
+ // Gate Core-mutating controls when Core is offline (Architect Loop 09).
+ document.querySelectorAll('[data-action]').forEach(b=>{
+  const a=b.dataset.action;
+  const mutating=['start','stop','restart','once','update'].includes(a);
+  b.disabled = mutating && offline;
+  b.title = (mutating && offline) ? 'Core is offline. Trading controls require the Core to be online and healthy.' : '';
+ });
  const pause=(data.core&&data.core.admission_pause)||null;
  setText('engineAdmissions', pause?(pause.paused?'PAUSED — '+pause.reason:'ENABLED'):'Unavailable');
  setClass('engineAdmissions','pill '+(pause?(pause.paused?'warn':'good'):''));
  const hq=data.core&&data.core.historical_quarantine;
  setText('historicalQuarantine',hq?(hq.enabled?'ACTIVE · '+hq.protected_count+' records':'DISABLED'):'Unavailable');
  setClass('historicalQuarantine','pill '+(hq&&hq.enabled?'warn':''));
- const lc=(data.core&&data.core.last_cycle)||null;
+ const lc=(data.core&&data.core.last_cycle)||data.cycle||null;
  setText('cycleStages',lc&&lc.stages?Object.entries(lc.stages).map(([k,v])=>k+'='+v).join(' · '):'Awaiting first cycle');
  setText('cycleDegraded',lc&&(lc.degraded_reasons||[]).length?lc.degraded_reasons.join(' · '):'None reported');
- setText('marketFreshness',lc?(lc.market_data_freshness||'unknown'):'Unavailable');
- setClass('marketFreshness','pill '+((lc&&lc.market_data_freshness==='fresh')?'good':'warn'));
+ const mf = lc && lc.market_data_freshness ? String(lc.market_data_freshness) : '';
+ const mfLabel = mf ? mf.toUpperCase() : (data.core_online ? 'Awaiting cycle' : 'Unavailable');
+ setText('marketFreshness', mfLabel);
+ setClass('marketFreshness','pill '+(mf==='fresh'?'good':(mf==='stale'?'warn':'warn')));
  const rec=(data.core&&data.core.recovery)||null;
  setText('recoveryPolicy',rec?(rec.enabled?(rec.execution_ready?'ENABLED · policy complete':'ENABLED · policy incomplete'):'DISABLED · fail closed'):'Unavailable');
  setClass('recoveryPolicy','pill '+(rec&&rec.enabled&&rec.execution_ready?'good':'warn'));
  setText('recoverySource',rec?(rec.source||'—'):'—');
  setText('recoveryAmounts',rec?((rec.steps||[]).filter(s=>s.amount_approved).length)+' / '+((rec.steps||[]).length)+' approved':'—');
  setText('recoveryBoundary',rec?(rec.outer_boundary||'—'):'—');
- setText('initialAvailable', offline?'Unavailable':money(poolValue(initial,'available')));
- setText('initialHint', offline?'Core offline':'Available of '+money(poolValue(initial,'budget')));
- setText('recoveryAvailable', offline?'Unavailable':money(poolValue(recovery,'available')));
- setText('recoveryHint', offline?'Core offline':'Available of '+money(poolValue(recovery,'budget')));
- setText('realized', offline?'Unavailable':money(portfolio.realized_pnl_quote));
- setText('positions', offline?'Unavailable':text(portfolio.open_positions));
- setText('shards', offline?'Unavailable':text(portfolio.active_vcap_shards));
- setText('manualReview', offline?'Unavailable':text(portfolio.manual_review_positions));
- setText('lots', offline?'Unavailable':text(portfolio.open_lots));
- setText('initialBudget', offline?'$6,250 configured':money(poolValue(initial,'budget')));
- setText('initialReserved', offline?'Unavailable':money(poolValue(initial,'reserved')));
- setText('initialSpent', offline?'Unavailable':money(poolValue(initial,'spent')));
- setText('initialFree', offline?'Unavailable':money(poolValue(initial,'available')));
- setText('recoveryBudget', offline?'$18,750 configured':money(poolValue(recovery,'budget')));
- setText('recoveryReserved', offline?'Unavailable':money(poolValue(recovery,'reserved')));
- setText('recoverySpent', offline?'Unavailable':money(poolValue(recovery,'spent')));
- setText('recoveryFree', offline?'Unavailable':money(poolValue(recovery,'available')));
+ setText('initialAvailable', hasPortfolio||!offline?money(poolValue(initial,'available')):'Unavailable');
+ setText('initialHint', (hasPortfolio||!offline)?'Available of '+money(poolValue(initial,'budget')):'Core offline');
+ setText('recoveryAvailable', hasPortfolio||!offline?money(poolValue(recovery,'available')):'Unavailable');
+ setText('recoveryHint', (hasPortfolio||!offline)?'Available of '+money(poolValue(recovery,'budget')):'Core offline');
+ setText('realized', hasPortfolio?money(portfolio.realized_pnl_quote):(offline?'Unavailable':'—'));
+ setText('positions', hasPortfolio?text(portfolio.open_positions):(offline?'Unavailable':'—'));
+ setText('shards', hasPortfolio?text(portfolio.active_vcap_shards):(offline?'Unavailable':'—'));
+ setText('manualReview', hasPortfolio?text(portfolio.manual_review_positions):(offline?'Unavailable':'—'));
+ setText('lots', hasPortfolio?text(portfolio.open_lots):(offline?'Unavailable':'—'));
+ setText('initialBudget', (hasPortfolio||!offline)?money(poolValue(initial,'budget')):'$6,250 configured');
+ setText('initialReserved', (hasPortfolio||!offline)?money(poolValue(initial,'reserved')):'Unavailable');
+ setText('initialSpent', (hasPortfolio||!offline)?money(poolValue(initial,'spent')):'Unavailable');
+ setText('initialFree', (hasPortfolio||!offline)?money(poolValue(initial,'available')):'Unavailable');
+ setText('recoveryBudget', (hasPortfolio||!offline)?money(poolValue(recovery,'budget')):'$18,750 configured');
+ setText('recoveryReserved', (hasPortfolio||!offline)?money(poolValue(recovery,'reserved')):'Unavailable');
+ setText('recoverySpent', (hasPortfolio||!offline)?money(poolValue(recovery,'spent')):'Unavailable');
+ setText('recoveryFree', (hasPortfolio||!offline)?money(poolValue(recovery,'available')):'Unavailable');
  const positions=Array.isArray(core.positions)?core.positions:[];
+ openPositions=positions;
  const positionSummary=positions.length+' ledger records';
  setText('positionCount', positionSummary);
- setHTML('positionRows', offline?'<tr><td colspan="6">Core is stopped. Position data unavailable.</td></tr>':(positions.length?positions.slice(0,30).map(p=>'<tr><td>'+esc(p.asset_id)+'</td><td>'+esc(p.position_id)+'</td><td>'+esc(p.status)+'</td><td>'+esc(p.reference_price)+'</td><td>'+money(p.gross_committed)+'</td><td>'+(p.manual_review_required?'<span class="pill bad">Required</span>':'<span class="pill">No</span>')+'</td></tr>').join(''):'<tr><td colspan="6">No positions have been opened yet.</td></tr>'));
+ renderOpenPositions();
+ renderCapabilities(data.capabilities);
  const cycle=data.cycle||{};
- setText('discoveredMarkets', offline?'Unavailable':text(cycle.discovered_markets));
- setText('eligibleMarkets', offline?'Unavailable':text(cycle.eligible_markets));
+ const hasCycle = cycle && Object.keys(cycle).length>0;
+ setText('discoveredMarkets', offline?'Unavailable':(hasCycle?text(cycle.discovered_markets):'Awaiting cycle'));
+ setText('eligibleMarkets', offline?'Unavailable':(hasCycle?text(cycle.eligible_markets):'Awaiting cycle'));
  const policy=data.policy||{};
  setText('minQuoteVolume', policy.min_quote_volume_24h===undefined?'Unavailable':money(policy.min_quote_volume_24h));
  setText('maxSpread', policy.max_spread_fraction===undefined?'Unavailable':text(policy.max_spread_fraction));
@@ -1102,6 +1485,9 @@ function renderStatus(data){
  setText('vizPositions', offline?'—':text(portfolio.open_positions));
   if(portfolioRows.length)renderLifecycle(portfolioRows);
  if(window.SpectraNeural&&SpectraNeural.adapter){const vs=SpectraNeural.adapter.evaluate();setText('vizNeuralState',vs.state+(vs.evidence.length?' · '+vs.evidence.length:''))}
+ if(typeof renderVizInspect==='function')renderVizInspect();
+ if(window.SpectraNeural&&typeof SpectraNeural.renderFallback==='function'&&document.body.dataset.graphics&&document.body.dataset.graphics!=='webgl2'&&document.body.dataset.graphics!=='pending')SpectraNeural.renderFallback();
+ if(window.SpectraNeural&&typeof SpectraNeural.syncMotion==='function'&&document.body.dataset.graphics==='webgl2'){const rm=document.getElementById('reduceMotion'); if((rm&&rm.checked)||(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)){SpectraNeural.syncMotion();}}
 }
 function classifyStatus(d){
  const api=d.api||{};
@@ -1115,13 +1501,40 @@ function classifyStatus(d){
  const degraded=!!(api.online||d.core_online);
  return [degraded?'degraded':'disconnected',parts.join(' · ')||'No runtime evidence available.'];
 }
+async function loadMarketUniverse(){
+ const set = (id,val)=>{const e=document.getElementById(id); if(e) e.textContent = (val===null||val===undefined||val==='') ? 'Not yet instrumented' : String(val);};
+ try{
+  const r=await fetch('/api/market-universe',{cache:'no-store',signal:AbortSignal.timeout(20000)});
+  const d=await r.json();
+  if(!r.ok) throw new Error(d.error||'Market universe unavailable');
+  const cov=d.coverage||{}; const scan=d.scanner||{};
+  const fmtTs=(v)=>{ if(!v) return 'Unavailable'; try{ const n=Number(v); const ms=n>10_000_000_000?n:n*1000; return new Date(ms).toLocaleString(); }catch(_){ return String(v); } };
+  set('muScannerStatus', scan.last_scan_result || (d.error ? 'Unavailable' : 'Not yet instrumented'));
+  set('muLastScan', fmtTs(scan.last_scan_at));
+  set('muDiscovered', cov.discovered_markets);
+  set('muBaseline', cov.baseline_measured_markets);
+  set('muEligiblePre', cov.eligible_pre_shortlist_count);
+  set('muShortlisted', cov.shortlisted_for_deep_enrichment);
+  set('muCapExcluded', cov.shortlist_cap_excluded_count);
+  set('muRanked', cov.ranked_candidates);
+  set('muStaleMissing', cov.stale_or_missing_markets);
+  set('muCapAfter', scan.shortlist_cap_applied_after || 'Not yet instrumented');
+  const note=document.getElementById('muCoverageNote');
+  if(note) note.textContent = scan.coverage_note || (d.notes||[]).join(' ') || 'No coverage note.';
+ }catch(e){
+  const note=document.getElementById('muCoverageNote');
+  if(note) note.textContent = 'Market universe snapshot unavailable: '+e.message;
+  ['muScannerStatus','muLastScan','muDiscovered','muBaseline','muEligiblePre','muShortlisted','muCapExcluded','muRanked','muStaleMissing','muCapAfter'].forEach(id=>set(id,null));
+  const s=document.getElementById('muScannerStatus'); if(s) s.textContent='Unavailable';
+ }
+}
 async function refresh(){
  if(refreshing)return;
  refreshing=true;
  if(connectionState==='connecting'){setConnectionState('connecting','Checking local paper engine and Core status…');armConnectionWatchdog();}
  setDisabled('refresh', true);
  try{
-  const r=await fetch('/api/status',{cache:'no-store'});
+  const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(20000)});
   const d=await r.json();
   if(!r.ok)throw new Error(d.error||'Status request failed ('+r.status+')');
   clearTimeout(connectionWatchdog);
@@ -1130,23 +1543,30 @@ async function refresh(){
   setConnectionState(state,detail);
   renderStatus(d);
   scheduleNextPoll(15000);
+  loadMarketUniverse().catch(()=>{});
  }catch(e){
   clearTimeout(connectionWatchdog);
   consecutiveFailures++;
   renderStatus({api:{},core:{},core_online:false,paper_only:false,core_error:e.message});
   setConnectionState(consecutiveFailures>=2?'disconnected':'degraded','Desktop service reachable; status check failed: '+e.message+' Retrying automatically.');
   scheduleNextPoll(consecutiveFailures>=2?30000:15000);
+  loadMarketUniverse().catch(()=>{});
  }finally{
   refreshing=false;
   setDisabled('refresh', false);
  }
 }
 async function action(name){
+ const mutating=['start','stop','restart','once','update'].includes(name);
+ if(mutating && !currentStatus.core_online){notify('Core is offline. Trading controls require the Core to be online and healthy.'); return;}
  if(['stop','restart','once','update'].includes(name)&&!confirm(name==='once'?'Run one supervised paper-trading cycle?':name==='update'?'Back up the current paper ledger, update the Core/API branches, rebuild the paper-only stack and restart services?':'Run '+name+' on the paper-only engine?'))return;
  const buttons=[...document.querySelectorAll('[data-action]')];buttons.forEach(b=>b.disabled=true);notify('Running '+name+'…');
  try{const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:name})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||d.output||'Action failed');notify(name+' completed');if(d.output)setText('logPanel', d.output);await refresh()}
  catch(e){notify('Action failed: '+e.message)}
- finally{buttons.forEach(b=>b.disabled=false)}
+ finally{
+  const offline=!currentStatus.core_online;
+  buttons.forEach(b=>{const a=b.dataset.action; const m=['start','stop','restart','once','update'].includes(a); b.disabled=m&&offline; b.title=(m&&offline)?'Core is offline. Trading controls require the Core to be online and healthy.':'';});
+ }
 }
 document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>action(b.dataset.action)));
 $$('refresh').forEach(e=>e.addEventListener('click',refresh));
@@ -1160,26 +1580,34 @@ async function loadConversations(){
   if(currentConv)sel.value=currentConv;
  });
 }
+function renderMessages(messages){
+ clearChat();
+ $$('chatOutput').forEach(out=>{
+  (messages||[]).forEach(m=>{
+   const role=m.role==='user'?'user':'assistant';
+   if(m.kind==='chart'&&m.metadata){appendChatChart(out,m.metadata);if(m.content)appendChatText(out,role,m.content)}
+   else appendChatText(out,role,m.content);
+  });
+  out.scrollTop=out.scrollHeight;
+ });
+}
 async function loadMessages(convId){
- const r=await fetch('/api/conversations/'+convId+'/messages');const d=await r.json();
- setText('chatOutput','');
- (d.messages||[]).forEach(m=>{$$('chatOutput').forEach(e=>e.textContent+=(m.role==='user'?'You: ':'Spectra: ')+m.content+'\n')});
- $$('chatOutput').forEach(e=>e.scrollTop=e.scrollHeight);
+ const r=await fetch('/api/conversations/'+convId+'/messages');const d=await r.json();renderMessages(d.messages||[]);
 }
 $$('convList').forEach(sel=>sel.addEventListener('change',async()=>{
  const v=sel.value;if(v){currentConv=v;await loadMessages(v)}
- else{currentConv=null;setText('chatOutput','New conversation. Type a message to start.')}
+ else{currentConv=null;clearChat()}
 }));
 $$('newChat').forEach(b=>b.addEventListener('click',async()=>{
  const r=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'New conversation'})});
- const d=await r.json();currentConv=d.id;await loadConversations();$$('convList').forEach(s=>s.value=d.id);setText('chatOutput','New conversation started.');
+ const d=await r.json();currentConv=d.id;await loadConversations();$$('convList').forEach(s=>s.value=d.id);clearChat();
 }));
 function bindChatSend(btn){
  btn.addEventListener('click',async()=>{
   const input=btn.parentElement.querySelector('[data-bind="chatInput"]');
   const msg=input?input.value.trim():'';if(!msg)return;
-  const out=btn.closest('.card').querySelector('[data-bind="chatOutput"]');
-  if(out)out.textContent+='\nYou: '+msg+'\n';input.value='';
+  const out=btn.closest('.card,.viz-card').querySelector('[data-bind="chatOutput"]');
+  appendChatText(out,'user',msg);input.value='';
   setIntelState('thinking');
   try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg,conversation_id:currentConv})});const d=await r.json();
    if(d.conversation_id)currentConv=d.conversation_id;
@@ -1189,12 +1617,14 @@ function bindChatSend(btn){
    }catch(_){}
    if(delegated){setIntelState('delegating');setTimeout(()=>{if(intelState==='delegating')setIntelState('responding')},800)}
    else setIntelState('responding');
-   if(out)out.textContent+='Spectra: '+(d.reply||d.error||'No response')+'\n';if(out)out.scrollTop=out.scrollHeight;await loadConversations();setTimeout(()=>{if(intelState==='responding'||intelState==='delegating')setIntelState('idle')},1500)}
-  catch(e){setIntelState('unavailable');if(out)out.textContent+='Spectra: Error - '+e.message+'\n'}
+   if(d.chart)appendChatChart(out,d.chart);
+   appendChatText(out,'assistant',d.reply||d.error||'No response',!d.reply);
+   if(out)out.scrollTop=out.scrollHeight;await loadConversations();setTimeout(()=>{if(intelState==='responding'||intelState==='delegating')setIntelState('idle')},1500)}
+  catch(e){setIntelState('unavailable');appendChatText(out,'assistant','Error: '+e.message,true)}
  });
 }
 $$('chatSend').forEach(bindChatSend);
-$$('chatInput').forEach(input=>input.addEventListener('keydown',e=>{if(e.key==='Enter'){const btn=e.target.closest('.card').querySelector('[data-bind="chatSend"]');if(btn)btn.click()}}));
+$$('chatInput').forEach(input=>input.addEventListener('keydown',e=>{if(e.key==='Enter'){const btn=e.target.closest('.card,.viz-card').querySelector('[data-bind="chatSend"]');if(btn)btn.click()}}));
 $$('chatInput').forEach(input=>input.addEventListener('input',listenBriefly));
 
 $('runReadiness').addEventListener('click',async()=>{
@@ -1208,22 +1638,99 @@ const PNL_CLASS=v=>(v===null||v===undefined)?'pnl-flat':(v>0?'pnl-up':(v<0?'pnl-
 const STATE_LABEL={open_filled:'OPEN · filled',partially_filled:'PARTIALLY FILLED',reserved:'RESERVED · no fill',
  pending_exit:'PENDING EXIT',uncertain:'UNCERTAIN EXECUTION',stale_price:'STALE PRICE',
  reconciliation_exception:'RECONCILIATION EXCEPTION',closed:'CLOSED'};
+/* Interactive sorting is presentation-only: it never changes backend
+   ordering, Governor decisions, admission priority or any financial value. */
+const sortState={portfolioRows:{key:'pct',dir:-1},positionRows:{key:null,dir:-1}};
+let openPositions=[];
+const numSort=v=>{
+ if(v===null||v===undefined||v==='')return null;
+ if(typeof v==='number')return Number.isFinite(v)?v:null;
+ const n=parseFloat(String(v).replace('%','').replace('+','').replace(/[$,]/g,''));
+ return Number.isFinite(n)?n:null;
+};
+function sortValue(r,key){
+ if(!r)return null;
+ switch(key){
+  case 'pct':return numSort(r.pnl_percent); // already a scaled percentage string
+  case 'net':return numSort(r.numeric&&r.numeric.net);
+  case 'value':return numSort(r.numeric&&r.numeric.value);
+  case 'basis':return numSort(r.numeric&&r.numeric.basis);
+  case 'quantity':return numSort(r.numeric&&r.numeric.quantity);
+  case 'price':return numSort(r.numeric&&r.numeric.price);
+  case 'market':return numSort(r.numeric&&r.numeric.price);
+  case 'updated':return numSort(r.price_timestamp);
+  case 'fees':return numSort(r.buy_fee)+numSort(r.sell_fee)||0;
+  case 'state':return STATE_LABEL[r.state]||r.state||'';
+  default:return r[key];
+ }
+}
+function compareValues(a,b,dir){
+ const am=(a===null||a===undefined||a===''),bm=(b===null||b===undefined||b==='');
+ if(am&&bm)return 0;if(am)return 1;if(bm)return -1; // missing values always last
+ const cmp=(typeof a==='number'&&typeof b==='number')?a-b:
+  String(a).localeCompare(String(b),undefined,{numeric:true,sensitivity:'base'});
+ return cmp*dir;
+}
 function visiblePortfolioRows(){
- let rows=[...portfolioRows],filter=$('pfFilter').value,sort=$('pfSort').value;
- if(filter==='profitable')rows=rows.filter(r=>r.numeric.net!==null&&r.numeric.net>0);
- if(filter==='losing')rows=rows.filter(r=>r.numeric.net!==null&&r.numeric.net<0);
- if(filter==='pending')rows=rows.filter(r=>r.numeric.net===null||['reserved','pending_exit','uncertain','stale_price','reconciliation_exception'].includes(r.state));
- if(sort==='gain')rows.sort((a,b)=>(b.numeric.net===null?-Infinity:b.numeric.net)-(a.numeric.net===null?-Infinity:a.numeric.net));
- if(sort==='loss')rows.sort((a,b)=>(a.numeric.net===null?Infinity:a.numeric.net)-(b.numeric.net===null?Infinity:b.numeric.net));
- if(sort==='value')rows.sort((a,b)=>(b.numeric.value||0)-(a.numeric.value||0));
- if(sort==='asset')rows.sort((a,b)=>String(a.asset).localeCompare(String(b.asset)));
+ let rows=[...portfolioRows],filter=$('pfFilter')?$('pfFilter').value:'holdings';
+ if(filter==='holdings')rows=rows.filter(r=>r.numeric&&Number(r.numeric.quantity)>0&&r.state!=='reserved');
+ else if(filter==='profitable')rows=rows.filter(r=>r.numeric&&r.numeric.net!==null&&Number(r.numeric.net)>0);
+ else if(filter==='losing')rows=rows.filter(r=>r.numeric&&r.numeric.net!==null&&Number(r.numeric.net)<0);
+ else if(filter==='open')rows=rows.filter(r=>['open_filled','partially_filled','pending_exit','stale_price'].includes(r.state)&&r.numeric&&Number(r.numeric.quantity)>0);
+ else if(filter==='reserved')rows=rows.filter(r=>r.state==='reserved');
+ else if(filter==='exceptions')rows=rows.filter(r=>['reconciliation_exception','uncertain','stale_price'].includes(r.state));
+ else if(filter==='pending')rows=rows.filter(r=>(r.numeric&&r.numeric.net===null)||['reserved','pending_exit','uncertain','stale_price','reconciliation_exception'].includes(r.state));
+ else if(filter==='closed')rows=rows.filter(r=>r.state==='closed' || (r.numeric&&Number(r.numeric.quantity)<=0 && r.state!=='reserved'));
+ // 'all' shows every record
+ const s=sortState.portfolioRows;
+ rows.sort((a,b)=>compareValues(sortValue(a,s.key),sortValue(b,s.key),s.dir));
  return rows;
+}
+function positionSortValue(p,key){
+ const map={asset:'asset_id',position_id:'position_id',status:'status',reference:'reference_price',committed:'gross_committed'};
+ return p?p[map[key]||key]:null;
+}
+function renderOpenPositions(){
+ const offline=!currentStatus.core_online;
+ const s=sortState.positionRows;
+ const rows=[...openPositions];
+ if(s.key)rows.sort((a,b)=>compareValues(positionSortValue(a,s.key),positionSortValue(b,s.key),s.dir));
+ setHTML('positionRows',offline?'<tr><td colspan="6">Core is stopped. Position data unavailable.</td></tr>':
+  (rows.length?rows.slice(0,74).map(p=>'<tr><td>'+esc(p.asset_id)+'</td><td>'+esc(p.position_id)+'</td><td>'+esc(p.status)+'</td><td>'+esc(p.reference_price)+'</td><td>'+money(p.gross_committed)+'</td><td>'+(p.manual_review_required?'<span class="pill bad">Required</span>':'<span class="pill">No</span>')+'</td></tr>').join(''):'<tr><td colspan="6">No positions have been opened yet.</td></tr>'));
+}
+function syncSortHeaders(){
+ [['portfolioRows','portfolioRows'],['positionRows','positionRows']].forEach(([id,stateKey])=>{
+  const t=$(id);if(!t)return;
+  const ths=t.closest('table').querySelectorAll('th.sortable'),st=sortState[stateKey];
+  ths.forEach(th=>{const active=th.dataset.sort===st.key;th.classList.toggle('active',active);
+   const ind=th.querySelector('.sort-ind');if(ind)ind.textContent=active?(st.dir<0?'▼':'▲'):'↕'});
+ });
+}
+function bindSortHeaders(){
+ [['portfolioRows','portfolioRows',renderPortfolioTable],['positionRows','positionRows',renderOpenPositions]].forEach(([id,stateKey,redraw])=>{
+  const t=$(id);if(!t)return;
+  t.closest('table').querySelectorAll('th.sortable').forEach(th=>th.addEventListener('click',()=>{
+   const key=th.dataset.sort,st=sortState[stateKey];
+   if(st.key===key)st.dir=-st.dir;
+   else{st.key=key;st.dir=['asset','state','position_id','status'].includes(key)?1:-1}
+   if(stateKey==='portfolioRows'){
+    const sel=$('pfSort'),reverse={pct:'pct_asc',net:'net_asc'};
+    const match=Object.keys(reverse).find(k=>k===key&&st.dir>0);
+    if(sel)sel.value=match?reverse[match]:(Object.keys(reverse).includes(key)?key:(['value','basis','updated','asset'].includes(key)?key:sel.value));
+   }
+   syncSortHeaders();redraw();
+  }));
+ });
+ syncSortHeaders();
 }
 function renderAssetGroups(rows){
  const el=$('assetGroups');if(!el)return;
  if(!rows.length){el.innerHTML='';return}
+ // Only show assets that have at least one confirmed holding (qty>0, not reserved)
+ const confirmedRows = rows.filter(r=>r.numeric&&Number(r.numeric.quantity)>0&&r.state!=='reserved');
+ if(!confirmedRows.length){el.innerHTML='<div class="hint" style="padding:12px">No confirmed open holdings. Reservations and pending entries are shown in separate panels below.</div>';return}
  const positions=new Map();
- rows.forEach(r=>{
+ confirmedRows.forEach(r=>{
   const key=r.position_id||r.lot_id;
   if(!positions.has(key))positions.set(key,{asset:r.asset,position:key,rows:[]});
   positions.get(key).rows.push(r);
@@ -1231,26 +1738,23 @@ function renderAssetGroups(rows){
  const byAsset=new Map();
  positions.forEach(g=>{if(!byAsset.has(g.asset))byAsset.set(g.asset,[]);byAsset.get(g.asset).push(g)});
  el.innerHTML=[...byAsset.entries()].map(([asset,gs])=>{
-  const all=gs.flatMap(g=>g.rows);
-  const held=all.filter(r=>r.numeric&&r.numeric.quantity>0&&r.state!=='reserved');
+  const held=gs.flatMap(g=>g.rows);
   const sum=(arr,fn)=>arr.reduce((a,b)=>a+(Number(fn(b))||0),0);
   const basis=sum(held,r=>r.numeric&&r.numeric.basis);
   const value=held.reduce((a,r)=>a+((r.numeric&&r.numeric.value!==null&&r.numeric.value!==undefined)?Number(r.numeric.value):0),0);
   const net=held.reduce((a,r)=>a+((r.numeric&&r.numeric.net!==null&&r.numeric.net!==undefined)?Number(r.numeric.net):0),0);
   const prices=held.filter(r=>r.numeric&&r.numeric.value!==null);
-  const fees=sum(all,r=>r.buy_fee)+sum(all,r=>r.sell_fee);
-  const reserved=all.filter(r=>r.state==='reserved').length;
-  const uncertain=all.filter(r=>r.state==='uncertain').length;
-  const exceptions=all.filter(r=>r.state==='reconciliation_exception').length;
-  const exits=all.filter(r=>r.state==='pending_exit').length;
-  const phase=(gs.find(g=>g.rows.some(r=>r.vcap_stage&&r.vcap_stage!=='none'))||{}).rows;
-  const phaseName=phase?phase.find(r=>r.vcap_stage&&r.vcap_stage!=='none').vcap_stage:'DCA';
-  const chips=all.map(r=>{
+  const fees=sum(held,r=>r.buy_fee)+sum(held,r=>r.sell_fee);
+  const exits=held.filter(r=>r.state==='pending_exit').length;
+  const uncertain=held.filter(r=>r.state==='uncertain').length;
+  const exceptions=held.filter(r=>r.state==='reconciliation_exception').length;
+  const phaseName=(held.find(r=>r.vcap_stage&&r.vcap_stage!=='none')||{}).vcap_stage||'DCA';
+  const chips=held.map(r=>{
    const st=STATE_LABEL[r.state]||r.state;
    return '<span class="lot-chip" data-lot="'+esc(r.lot_id)+'">'+esc(r.action_id||'LOT')+' · '+esc(st)+' · <b>'+esc(r.quantity)+'</b> · <b>'+pctDisplay(r.pnl_percent)+'</b></span>';
   }).join('');
   return '<div class="asset-group" data-asset="'+esc(asset)+'">'+
-   '<div class="asset-head"><div><div class="asset-name">'+esc(asset)+'</div><div class="asset-phase">Phase: '+esc(phaseName.toUpperCase())+' · '+held.length+' confirmed · '+all.length+' lots · '+reserved+' reserved</div></div>'+
+   '<div class="asset-head"><div><div class="asset-name">'+esc(asset)+'</div><div class="asset-phase">Phase: '+esc(phaseName.toUpperCase())+' · '+held.length+' confirmed lot(s)</div></div>'+
    '<div class="asset-stats">'+
     '<div class="asset-stat">Quantity<b>'+fmtQty(sum(held,r=>r.numeric&&r.numeric.quantity))+'</b></div>'+
     '<div class="asset-stat">Cost basis<b>'+fmtUSD2(basis)+'</b></div>'+
@@ -1301,21 +1805,72 @@ function renderLifecycle(rows){
   '<div class="hint" style="margin-bottom:8px">MEAN RECOVERY shards · VCAP accounting identity · 2-active-shard limit enforced by Governor</div>'+
   (shardHtml?'<div class="shard-grid">'+shardHtml+'</div>':'<div class="hint">No recovery shards recorded for the current position set.</div>');
 }
+function renderTelemetry(rows){
+ const perf=$('perfChart'),pool=$('poolChart'),watch=$('marketWatch');
+ if(!perf||!pool||!watch)return;
+ const defs='<defs><linearGradient id="chartViolet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#5b21b6"/></linearGradient>'+
+  '<linearGradient id="chartCyan" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#67e8f9"/></linearGradient>'+
+  '<linearGradient id="chartFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3ee" stop-opacity=".3"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient></defs>';
+ const priced=rows.filter(r=>r.numeric&&r.numeric.net!==null&&r.numeric.value!==null)
+   .sort((a,b)=>Number(b.numeric.net)-Number(a.numeric.net)).slice(0,14);
+ if(!priced.length){perf.innerHTML=defs+'<text class="chart-empty" x="12" y="66">No fresh priced holdings available</text>'}
+ else{
+  const max=Math.max(...priced.map(r=>Math.abs(Number(r.numeric.net))),1e-9);
+  const w=520/Math.max(1,priced.length),bw=Math.max(4,w-8);
+  const bars=priced.map((r,i)=>{
+   const v=Number(r.numeric.net),h=Math.max(2,(Math.abs(v)/max)*96),y=v>=0?108-h:108;
+   const fill=v>=0?'url(#chartViolet)':'#fb7185';
+   return '<rect class="chart-bar" x="'+(i*w+4)+'" y="'+y+'" width="'+bw+'" height="'+h+'" rx="3" fill="'+fill+'"><title>'+esc(r.asset)+' '+esc(r.unrealized_net)+' ('+esc(r.pnl_percent)+')</title></rect>';
+  }).join('');
+  perf.innerHTML=defs+'<line class="chart-grid" x1="0" y1="108" x2="520" y2="108"/>'+bars+
+   '<text class="chart-label" x="6" y="124">'+esc(priced[0].asset)+'</text>'+
+   '<text class="chart-label" x="470" y="124">'+esc(priced[priced.length-1].asset)+'</text>';
+  setText('chartPerfMeta',priced.length+' holdings · net '+money(currentStatus.core&&currentStatus.core.portfolio&&currentStatus.core.portfolio.realized_pnl_quote||0));
+ }
+ const pools=(currentStatus.core&&currentStatus.core.portfolio&&currentStatus.core.portfolio.pools)||{};
+ const init=pools.INITIAL||{},rec=pools.RECOVERY||{};
+ const values=[Number(init.available||0),Number(init.spent||0),Number(rec.available||0)];
+ const colors=['#22d3ee','#8b5cf6','#a78bfa'];
+ let x=0;const segs=values.map((v,i)=>{
+  const ww=Math.max(0,Math.min(520-x,(v/25000)*520));
+  const seg='<rect x="'+x+'" y="42" width="'+ww+'" height="30" rx="4" fill="'+colors[i]+'" opacity=".9"><title>'+['INITIAL available','INITIAL settled','RECOVERY available'][i]+' $'+v.toFixed(2)+'</title></rect>';
+  x+=ww;return seg;}).join('');
+ pool.innerHTML=defs+'<line class="chart-grid" x1="0" y1="88" x2="520" y2="88"/>'+segs+
+  '<text class="chart-label" x="4" y="32">INITIAL available '+money(init.available)+'</text>'+
+  '<text class="chart-label" x="330" y="32">INITIAL settled '+money(init.spent)+'</text>'+
+  '<text class="chart-label" x="4" y="96">RECOVERY available '+money(rec.available)+'</text>';
+ setText('chartPoolMeta','$25,000 configured · accounts read-only');
+ const movers=rows.filter(r=>r.numeric&&r.numeric.price).sort((a,b)=>Math.abs(Number(b.pnl_percent||0))-Math.abs(Number(a.pnl_percent||0))).slice(0,12);
+ watch.innerHTML=movers.length?movers.map(r=>'<div class="market-tile" data-asset="'+esc(r.asset)+'"><b>'+esc(r.asset)+'</b><span>'+esc(r.market_price)+' · '+pctDisplay(r.pnl_percent)+'</span></div>').join(''):'<div class="hint">No fresh exact-pair prices available.</div>';
+ setText('marketWatchMeta',(lastPortfolio&&lastPortfolio.market_feed&&lastPortfolio.market_feed.ticker_count||0)+' public tickers · click a tile to inspect its ledger');
+}
+$('marketWatch').addEventListener('click',e=>{
+ const t=e.target.closest('[data-asset]');if(!t)return;
+ const r=portfolioRows.find(x=>x.asset===t.dataset.asset);if(r)showPositionDetail(r.lot_id);
+});
 function renderPortfolioTable(){
  const rows=visiblePortfolioRows();
  renderAssetGroups(rows);renderLifecycle(rows);
- if(!rows.length){setHTML('portfolioRows','<tr><td colspan="12">No positions match this filter.</td></tr>');return}
+ if(!rows.length){setHTML('portfolioRows','<tr><td colspan="14">No positions match this filter.</td></tr>');return}
  setHTML('portfolioRows',rows.map(r=>{
   const cls=PNL_CLASS(r.numeric.net),st=STATE_LABEL[r.state]||r.state;
   const updated=r.price_timestamp?new Date(r.price_timestamp*1000).toLocaleTimeString():'—';
-  return '<tr data-lot="'+esc(r.lot_id)+'"><td>'+esc(r.asset)+'</td>'+
+  const estExit=r.estimated_exit_fee||'—';
+  const netAfter=r.net_after_fees_est||'—';
+  const netAfterCls=PNL_CLASS(r.numeric&&r.numeric.net_after_fees_est);
+  return '<tr data-lot="'+esc(r.lot_id)+'" data-asset="'+esc(r.asset)+'"><td>'+esc(r.asset)+'</td>'+
    '<td><span class="state-pill '+esc(r.state)+'">'+esc(st)+'</span></td>'+
-   '<td>'+esc(r.quantity)+'</td><td>'+esc(r.average_entry)+'</td><td>'+esc(r.market_price)+'</td>'+
-   '<td>'+esc(r.cost_basis)+'</td><td>'+esc(r.market_value)+'</td>'+
-   '<td class="'+cls+'">'+esc(r.unrealized_net)+'</td><td class="'+cls+'">'+pctDisplay(r.pnl_percent)+'</td>'+
-   '<td>'+esc(r.buy_fee)+(r.sell_fee!=='0'?' / '+esc(r.sell_fee):'')+'</td><td>'+esc(updated)+'</td><td>›</td></tr>';
+   '<td>'+esc(r.quantity)+'</td><td>'+esc(r.average_entry)+'</td><td class="live-price">'+esc(r.market_price)+'</td>'+
+   '<td>'+esc(r.cost_basis)+'</td><td class="live-value">'+esc(r.market_value)+'</td>'+
+   '<td class="'+cls+' live-net">'+esc(r.unrealized_net)+'</td><td class="'+cls+' live-pct">'+pctDisplay(r.pnl_percent)+'</td>'+
+   '<td>'+esc(r.buy_fee)+'</td><td>'+esc(estExit)+'</td><td class="'+netAfterCls+' live-net-after">'+esc(netAfter)+'</td><td class="live-updated">'+esc(updated)+'</td><td>'+
+   (['open_filled','partially_filled'].includes(r.state)?'<button class="button sell-lot" data-sell="'+esc(r.lot_id)+'" data-asset="'+esc(r.asset)+'">Sell</button>':'›')+'</td></tr>';
  }).join(''));
- setHTML('lotRows',rows.map(r=>'<tr><td>'+esc(r.lot_id)+'</td><td>'+esc(r.asset)+'</td><td>'+esc(STATE_LABEL[r.state]||r.state)+'</td><td>'+esc(r.quantity)+'</td><td>—</td><td>'+esc(r.cost_basis)+'</td></tr>').join(''));
+ setHTML('lotRows',rows.map(r=>{
+  const ex=(lastPortfolio&&lastPortfolio.pending_exits||[]).find(e=>e.lot_id===r.lot_id);
+  const authOrder=ex?esc((ex.exit_authorization_id||'').slice(0,8))+' / '+esc((ex.order_id||'—').slice(0,16)):'—';
+  return '<tr><td>'+esc(r.lot_id)+'</td><td>'+esc(r.asset)+'</td><td>'+esc(STATE_LABEL[r.state]||r.state)+'</td><td>'+esc(r.filled_quantity||r.quantity)+'</td><td>'+esc(r.remaining_quantity||r.quantity)+'</td><td>'+esc(r.cost_basis)+'</td><td>'+esc(r.net_return_pct||'—')+'</td><td>'+esc(r.exit_threshold_pct||'+1.7400%')+'</td><td>'+esc(r.exit_eligibility||'—')+'</td><td>'+esc(r.price_availability||'—')+'</td><td>'+esc(r.estimated_exit_fee||'—')+'</td><td>'+esc(r.confirmed_exit_fee||r.sell_fee||'—')+'</td><td>'+authOrder+'</td></tr>';
+ }).join(''));
 }
 const fmtUSD2=v=>{const n=Number(v);return Number.isFinite(n)?'$'+n.toFixed(2):'—'};
 const fmtPct2=v=>{const n=Number(v);return Number.isFinite(n)?(n*100).toFixed(2)+'%':'—'};
@@ -1366,25 +1921,136 @@ async function refreshPortfolio(){
   setText('pfWinLoss',(s.profitable_count||0)+' / '+(s.losing_count||0));
   setText('pfFlatUnpriced',(s.breakeven_count||0)+' / '+(s.unpriced_count||0));
   const noPrices=!priced&&(d.market_feed&&d.market_feed.ticker_count===0);
-  setText('pfIndicator',noPrices?'MARKET DATA UNAVAILABLE':s.indicator==='profit'?'PORTFOLIO PROFITABLE':s.indicator==='loss'?'PORTFOLIO AT A LOSS':'NEUTRAL / UNAVAILABLE');
-  setClass('pfIndicator','pill '+(noPrices?'warn':s.indicator==='profit'?'good':s.indicator==='loss'?'bad':''));
-  setText('portfolioCount',(s.holding_count||0)+' confirmed holdings · '+(s.pending_count||0)+' pending · '+(s.exception_count||0)+' exceptions');
+  const realizedNum=Number((s.realized||'0').replace(/,/g,''));
+  const unrealNum=Number(s.numeric&&s.numeric.net);
+  let indicator='NEUTRAL / UNAVAILABLE', pill='pill ';
+  if(noPrices){indicator='MARKET DATA UNAVAILABLE'; pill+='warn';}
+  else if(Number.isFinite(unrealNum)&&unrealNum<-0.00000001){indicator=(Number.isFinite(realizedNum)&&realizedNum>0)?'UNREALIZED LOSS · REALIZED PROFIT':'UNREALIZED LOSS'; pill+='bad';}
+  else if(Number.isFinite(unrealNum)&&unrealNum>0.00000001){indicator=(Number.isFinite(realizedNum)&&realizedNum>0)?'UNREALIZED & REALIZED PROFIT':'UNREALIZED PROFIT'; pill+='good';}
+  else if(Number.isFinite(realizedNum)&&realizedNum>0.00000001){indicator='REALIZED PROFIT · UNREALIZED FLAT'; pill+='good';}
+  else if(Number.isFinite(realizedNum)&&realizedNum<-0.00000001){indicator='REALIZED LOSS'; pill+='bad';}
+  setText('pfIndicator',indicator); setClass('pfIndicator',pill);
+  const tc=d.target_controller||{};
+  const confirmedPos=tc.confirmed_filled_positions ?? s.confirmed_filled_positions ?? s.holding_count;
+  const filledLots=tc.confirmed_filled_lots ?? s.filled_lot_count;
+  const pendingCount=s.pending_count;
+  const exceptionCount=s.exception_count;
+  const unknown=v=>(v===null||v===undefined||v===''? 'UNKNOWN' : v);
+  setText('portfolioCount',unknown(confirmedPos)+' confirmed positions · '+unknown(filledLots)+' filled lots · '+unknown(pendingCount)+' pending · '+unknown(exceptionCount)+' exceptions');
   setText('pfErrors',(d.errors||[]).length?(d.errors||[]).join(' · '):'Ledger and market prices are read-only. Freshness threshold: '+(d.market_feed&&d.market_feed.freshness_seconds||120)+'s');
-  renderPortfolioTable();refreshStrategyLab();
+  const ws=(d.market_feed&&d.market_feed.ws)||{};
+  const rawState=(d.market_feed&&d.market_feed.state)||ws.state||'UNAVAILABLE';
+  const wsState=rawState==='LIVE'?'FRESH':rawState;
+  setText('mdState',wsState);
+  setClass('mdState','pill '+(wsState==='FRESH'?'good':(wsState==='DELAYED'?'warn':'bad')));
+  const lu=ws.last_message_at||d.market_feed&&d.market_feed.last_update_at;
+  setText('mdLastUpdate',lu?new Date(lu*1000).toLocaleTimeString():'UNAVAILABLE');
+  const pSnap = d.contract && d.contract.as_of ? d.contract.as_of : null;
+  setText('pfSnapshotAt',pSnap?new Date(Number(pSnap)*1000).toLocaleTimeString():'—');
+  setText('mdFilled',unknown(confirmedPos));
+  setText('mdTarget',tc.target_positions??50);
+  setText('mdFilledLots',unknown(filledLots));
+  setText('mdPendingExits',tc.positions_pending_exit ?? (d.pending_exits||[]).length);
+  setText('mdEntryAwaiting',tc.submitted_entry_orders_awaiting_confirmation ?? tc.entry_orders_awaiting_confirmation ?? 'UNKNOWN');
+  setText('mdReserved',tc.reserved_no_dispatch_entries ?? tc.reserved_but_unfilled_entries ?? 'UNKNOWN');
+  setText('mdVacancies',tc.available_vacancies ?? 'UNKNOWN');
+  setText('mdReplacementEligible',tc.replacement_eligible_slots ?? '—');
+  setText('mdVacancyTimer',tc.vacancy_timer_slots ?? '—');
+  setText('mdRealized',s.realized||'—');
+  const mvFresh = wsState==='FRESH' || wsState==='DELAYED';
+  setText('pfValue', (priced&&mvFresh) ? (s.market_value||'—') : (priced ? (s.market_value||'—')+' (stale)' : '—'));
+  setText('mdUnrealized',priced?(s.unrealized_net||'—'):'—');
+  if(wsState!=='FRESH' && wsState!=='DELAYED' && priced){ setText('pfErrors', (d.errors||[]).length?(d.errors||[]).join(' · '):('Market data '+wsState+': prices are not fresh; no execution should use stale/unavailable data.')); }
+  const dq=d.data_quality||{}; if(dq.exception_count){setText('pfErrors',(dq.exceptions||[]).map(x=>x.title+': '+x.detail).join(' · '));}
+  renderPortfolioTable();renderTelemetry(portfolioRows);refreshStrategyLab();
+  const fmtAge=s=>{s=Number(s);if(!Number.isFinite(s))return '—'; if(s<60)return Math.floor(s)+'s'; if(s<3600)return Math.floor(s/60)+'m '+Math.floor(s%60)+'s'; return Math.floor(s/3600)+'h '+Math.floor((s%3600)/60)+'m'};
+  const pex=d.pending_exits||[];
+  setText('pendingExitCount', pex.length+' pending');
+  setHTML('pendingExitRows', pex.length?pex.map(e=>'<tr><td>'+esc((e.lot_id||'').slice(0,8))+'</td><td>'+esc(e.asset_id||'')+'</td><td>'+esc((e.order_id||'—').slice(0,24))+'</td><td><span class="pill warn">'+esc(e.current_reconciliation_state||e.executor_status||'—')+'</span></td><td>'+esc(e.submitted_quantity||'—')+'</td><td>'+esc(e.confirmed_filled_quantity||'0')+'</td><td>'+esc(e.remaining_quantity||'—')+'</td><td>'+fmtAge(e.age_seconds)+'</td><td>'+fmtAge(e.last_reconciliation_timestamp?((Date.now()/1000)-Number(e.last_reconciliation_timestamp)):null)+'</td></tr>').join(''):'<tr><td colspan="9">No pending exits.</td></tr>');
+  const rsv=(d.reservation_diagnostics||[]).filter(r=>r.status==='RESERVED'||r.status==='SUBMITTED');
+  setText('reservationCount', rsv.length+' active');
+  setHTML('reservationRows', rsv.length?rsv.map(r=>'<tr><td>'+esc((r.reservation_id||'').slice(0,8))+'</td><td>'+esc(r.asset_id||'')+'</td><td><span class="pill '+(r.status==='SUBMITTED'?'warn':'')+'">'+esc(r.status)+'</span></td><td>'+fmtAge(r.age_seconds)+'</td><td>'+ (r.status==='RESERVED'?fmtAge(r.expiration_countdown_seconds)+' left':'—') +'</td><td>'+esc((r.order_id||'—').slice(0,24))+'</td><td>'+esc(r.reason_no_fill||'')+'</td></tr>').join(''):'<tr><td colspan="7">No active reservations.</td></tr>');
+  const rec=(d.recovery_stage_report||[]);
+  const recActive=rec.filter(r=>!['CONFIRMED_FILLED'].includes(r.lifecycle_state));
+  setText('recoveryStageCount', recActive.length+' active / '+rec.length+' total');
+  setHTML('recoveryStageRows', rec.length?rec.slice(0,200).map(r=>'<tr><td>'+esc((r.position_id||'').slice(0,8))+'</td><td>'+esc(r.step_id||'')+'</td><td>'+esc(r.stage||'')+'</td><td>'+esc(r.status||'')+'</td><td><span class="pill '+(['RESERVED_NO_DISPATCH','SUBMITTED_AWAITING_CONFIRMATION'].includes(r.lifecycle_state)?'warn':'')+'">'+esc(r.lifecycle_state||'')+'</span></td><td>'+esc((r.reservation_id||'—').slice(0,8))+'</td><td>'+esc((r.order_id||'—').slice(0,24))+'</td><td>'+ (r.updated_at?new Date(Number(r.updated_at)*1000).toLocaleTimeString():'—') +'</td></tr>').join(''):'<tr><td colspan="8">No recovery stages.</td></tr>');
+  const slotStates=Object.values((tc&&tc.slot_states)||{}).sort((a,b)=>String(a.slot_id||'').localeCompare(String(b.slot_id||'')));
+  const slotVacant=slotStates.filter(s=>!s.occupied).length;
+  setText('slotStateCount', slotVacant+' vacant / '+slotStates.length+' slots');
+  setHTML('slotStateRows', slotStates.length?slotStates.slice(0,120).map(s=>'<tr><td>'+esc(s.slot_id||'')+'</td><td><span class="pill '+(s.status==='REPLACEMENT_ELIGIBLE'?'good':(s.occupied?'':'warn'))+'">'+esc(s.status|| (s.occupied?'OCCUPIED':'VACANT'))+'</span></td><td>'+ (s.vacant_since?new Date(Number(s.vacant_since)*1000).toLocaleTimeString():'—') +'</td><td>'+ (s.seconds_until_eligible!=null?s.seconds_until_eligible+'s':'—') +'</td><td>'+esc((s.replacement_idempotency_key||'—').slice(0,36))+'</td></tr>').join(''):'<tr><td colspan="5">No slot state.</td></tr>');
+  const hist=(portfolioRows||[]).filter(r=>!(r.numeric&&Number(r.numeric.quantity)>0&&r.state!=='reserved'));
+  setText('historyCount', hist.length+' records');
+  setHTML('historyRows', hist.length?hist.slice(0,200).map(r=>{
+    const reason=r.state==='reserved'?'Reserved/no confirmed holding':(r.state==='closed'?'Closed':(r.manual_review_reason||r.state||'—'));
+    return '<tr><td>'+esc(r.asset||'')+'</td><td>'+esc((r.lot_id||'').slice(0,8))+'</td><td><span class="pill">'+esc(STATE_LABEL[r.state]||r.state)+'</span></td><td>'+esc(r.quantity||'0')+'</td><td>'+esc(r.cost_basis||'—')+'</td><td class="'+PNL_CLASS(r.numeric&&r.numeric.net)+'">'+esc(r.realized_pnl||'—')+'</td><td>'+esc(r.buy_fee||'—')+'</td><td>'+esc(reason)+'</td></tr>';
+  }).join(''):'<tr><td colspan="8">No closed or protected records.</td></tr>');
   if(intelState==='analyzing')setIntelState('idle');
+  $$('pfNet').forEach(e=>{e.classList.remove('price-flash');void e.offsetWidth;e.classList.add('price-flash')});
+  schedulePortfolioPoll();
  }catch(e){const integrity=!!e.dataIntegrity;setText('pfIndicator',integrity?'DATA INTEGRITY ERROR':'Unavailable');setClass('pfIndicator','pill '+(integrity?'warn':'bad'));setText('pfErrors',e.message);
-  setHTML('portfolioRows','<tr><td colspan="12">'+(integrity?'Data integrity error: ':'Portfolio data unavailable: ')+esc(e.message)+'</td></tr>');
-  if(intelState==='analyzing')setIntelState('unavailable');}
+  setHTML('portfolioRows','<tr><td colspan="14">'+(integrity?'Data integrity error: ':'Portfolio data unavailable: ')+esc(e.message)+'</td></tr>');
+  if(intelState==='analyzing')setIntelState('unavailable');
+  schedulePortfolioPoll(10000);
 }
-$('portfolioRows').addEventListener('click',e=>{const tr=e.target.closest('tr[data-lot]');if(tr)showPositionDetail(tr.dataset.lot)});
+}
+$('portfolioRows').addEventListener('click',async e=>{
+ const sell=e.target.closest('[data-sell]');
+ if(sell){
+  e.stopPropagation();
+  if(!confirm('Authorize a governed MARKET SELL for '+sell.dataset.asset+' at the +1.74% net target?'))return;
+  const label=sell.textContent;sell.disabled=true;sell.textContent='…';
+  try{
+   const r=await fetch('/api/sell',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lot_id:sell.dataset.sell})});
+   const d=await r.json();notify(d.ok?('MARKET SELL submitted · '+d.order_id):('Sell blocked: '+(d.error||'unknown')));
+  }catch(err){notify('Sell request failed: '+err.message)}
+  finally{sell.disabled=false;sell.textContent=label;await refreshPortfolio()}
+  return;
+ }
+ const tr=e.target.closest('tr[data-lot]');if(tr)showPositionDetail(tr.dataset.lot)
+});
 $('assetGroups').addEventListener('click',e=>{
  const chip=e.target.closest('[data-lot]');
  if(chip){showPositionDetail(chip.dataset.lot);return}
  const head=e.target.closest('.asset-head');
  if(head){const g=head.parentElement;g.classList.toggle('open');return}
 });
+async function loadResetPreview(){
+  try{
+    const r=await fetch('/api/reset-preview',{cache:'no-store',signal:AbortSignal.timeout(15000)});
+    const d=await r.json();
+    const st=d.current_state_preview||{};
+    setText('resetPreviewText','Target '+(d.target?.connector||'kraken_paper_trade')+'/'+(d.target?.paper_account||'master_account')+
+      ' · positions '+(st.open_or_reserved_positions??'—')+'/'+(st.positions_total??'—')+
+      ' · pending reservations '+(st.pending_reservations??'—')+
+      ' · lots '+(st.lots??'—')+' · steps '+(st.steps??'—')+
+      ' · events '+(st.events??'—')+'. Confirmation required: '+(d.confirmation_phrase_required||'RESET PAPER TRADING STATE')+'.');
+    return d;
+  }catch(e){ setText('resetPreviewText','Reset preview unavailable: '+e.message); }
+}
+$('resetPreviewBtn').addEventListener('click',loadResetPreview);
+$('resetExecuteBtn').addEventListener('click',async()=>{
+  const conf=$('resetConfirmInput').value.trim();
+  const expected='RESET PAPER TRADING STATE';
+  if(conf!==expected){ setText('resetResult','Confirmation required. Type exactly: '+expected); return; }
+  if(!confirm('Reset disposable paper-trading state for kraken_paper_trade? This preserves code/config/credentials/strategy but clears simulated orders, fills, positions, lots, reservations, and paper balances.')) return;
+  setText('resetResult','Executing paper reset…');
+  try{
+    const r=await fetch('/api/paper/reset',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({confirmation:conf})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||d.ok===false){ setText('resetResult','Reset failed: '+(d.error||JSON.stringify(d))); return; }
+    setText('resetResult','Reset complete. Backup: '+(d.backup_path||'n/a')+' · Core online: '+String(d.core_start&&d.core_start.core_online)+' · Cleared tables: '+Object.keys(d.cleared||{}).length+'.');
+    await loadResetPreview();
+    await refresh();
+  }catch(e){ setText('resetResult','Reset request failed: '+e.message); }
+});
 $('pfRefresh').addEventListener('click',refreshPortfolio);
-$('pfSort').addEventListener('change',renderPortfolioTable);
+$('pfSort').addEventListener('change',()=>{
+ const v=$('pfSort').value;
+ const map={pct:['pct',-1],pct_asc:['pct',1],net:['net',-1],net_asc:['net',1],value:['value',-1],basis:['basis',-1],updated:['updated',-1],asset:['asset',1]};
+ const picked=map[v]||['pct',-1];sortState.portfolioRows={key:picked[0],dir:picked[1]};syncSortHeaders();renderPortfolioTable();
+});
+bindSortHeaders();
 $('pfFilter').addEventListener('change',renderPortfolioTable);
 
 function intelMessage(message,ok){const e=$('intelConfigMessage');e.textContent=message;e.className='hint'+(ok?'':' warn')}
@@ -1513,12 +2179,18 @@ $('frDetails').addEventListener('click',()=>{
 });
 
 /* Read-only visual state adapter. It never calls trading, Governor or API write paths.
-   Visual event contract: state + five focus clusters derived from existing UI state. */
+   Maps real Spectra telemetry to 6 subsystems for the Neural Command Core. */
 const VisualAdapter=(()=>{
  const CLUSTERS=['intelligence','market','capital','execution','recovery','governor'];
- let snap={state:'idle',clusters:{intelligence:0,market:0,capital:0,execution:0,recovery:0,governor:0},evidence:[]};
+ let snap={state:'idle',clusters:{intelligence:0,market:0,capital:0,execution:0,recovery:0,governor:0},evidence:[],metrics:{}};
+ function num(v,d=0){const n=Number(v);return Number.isFinite(n)?n:d}
  function evaluate(){
   const core=currentStatus.core||{},api=currentStatus.api||{},rows=portfolioRows||[];
+  const portfolio=(lastPortfolio&&lastPortfolio.summary)||core.portfolio||{};
+  const pools=(lastPortfolio&&lastPortfolio.pools)||core.pools||{};
+  const cycle=core.last_cycle||currentStatus.cycle||{};
+  const tc=(lastPortfolio&&lastPortfolio.target_controller)||{};
+  const pendingList=core.pending_authorizations||[];
   const online=!!currentStatus.core_online, evidence=[];
   let state='idle';
   if(!online){state='unavailable';evidence.push('core_offline')}
@@ -1528,37 +2200,70 @@ const VisualAdapter=(()=>{
   else if(rows.some(r=>r.state==='uncertain')){state='uncertain';evidence.push('uncertain_execution')}
   if(rows.some(r=>r.state==='reconciliation_exception'))evidence.push('reconciliation_exception');
   if(rows.some(r=>r.state==='uncertain'))evidence.push('uncertain_execution');
-  const cycle=core.last_cycle||{};
-  const pendingList=core.pending_authorizations||[];
   const pending=pendingList.length;
   if(pendingList.some(p=>p.kind==='BUY'&&p.order_id))evidence.push('buy_submitted');
   if(pendingList.some(p=>p.kind==='EXIT'&&p.order_id))evidence.push('exit_submitted');
   if(pendingList.some(p=>String(p.action_id||'').startsWith('DCA')))evidence.push('dca_pending');
   if(pendingList.some(p=>String(p.action_id||'').startsWith('VCAP')||String(p.action_id||'').startsWith('FAT')||String(p.action_id||'').startsWith('SKINNY')))evidence.push('recovery_pending');
-  const activeShards=rows.reduce((a,r)=>a+Number(r.active_shards||0),0);
+  const activeShards=num(portfolio.active_vcap_shards, rows.reduce((a,r)=>a+num(r.active_shards,0),0));
   const reservedDca=(core.recovery&&core.recovery.steps||[]).some(x=>x.stage==='DCA'&&!x.gross_notional);
-  const clusters={
-   intelligence:(state==='thinking'||state==='analyzing'||state==='delegating'||state==='responding')?1:0,
-   market:(state==='analyzing'||cycle.market_data_freshness==='fresh')?1:0,
-   capital:online?1:0,
-   execution:pending>0?1:0,
-   recovery:(activeShards>0||reservedDca)?1:0,
-   governor:online?1:0
+  const freshness=String(cycle.market_data_freshness||'').toLowerCase();
+  const marketLevel = !online?0:(freshness==='fresh'?1:(freshness==='stale'?0.45:0.2));
+  const initial=(pools.INITIAL||{});
+  const recovery=(pools.RECOVERY||{});
+  const capTotal=num(initial.budget,6250)+num(recovery.budget,18750);
+  const capAvail=num(initial.available,0)+num(recovery.available,0);
+  const capLevel=capTotal>0?Math.max(0.15,Math.min(1,capAvail/capTotal)):0.15;
+  const execLevel=pending>0?1:(num(cycle.realized_exit_fills,0)>0?0.75:(online?0.35:0));
+  const recoveryLevel=(activeShards>0||reservedDca||String((cycle.stages||{}).recovery_engine||'').includes('awaiting'))?1:(online?0.25:0);
+  const govLevel=online?1:0;
+  const intelLevel=(state==='thinking'||state==='analyzing'||state==='delegating'||state==='responding')?1:(online?0.35:0);
+  const clusters={intelligence:intelLevel,market:marketLevel,capital:capLevel,execution:execLevel,recovery:recoveryLevel,governor:govLevel};
+  const metrics={
+   core:{online,execution_mode:currentStatus.execution_mode||'UNKNOWN',stage:Object.entries(cycle.stages||{}).slice(0,6).map(([k,v])=>k+':'+v).join(' · ')||'Awaiting cycle'},
+   market:{freshness:cycle.market_data_freshness||'unknown',discovered:num(cycle.discovered_markets),eligible:num(cycle.eligible_markets)},
+   capital:{initial_available:num(initial.available),recovery_available:num(recovery.available),initial_budget:num(initial.budget,6250),recovery_budget:num(recovery.budget,18750)},
+   portfolio:{confirmed:num(tc.confirmed_filled_positions, portfolio.open_positions),lots:num(tc.confirmed_filled_lots, portfolio.open_lots),pending_exits:num(tc.positions_pending_exit),active_shards:activeShards,target:num(tc.target_positions,50),max:num(tc.hard_max_positions,74)},
+   execution:{pending_authorizations:pending,exit_orders:num(cycle.exit_orders),realized_exit_fills:num(cycle.realized_exit_fills),admission:cycle.stages?.admission||'—'},
+   recovery:{active_shards:activeShards,stage:cycle.stages?.recovery_engine||'—',quarantine:core.historical_quarantine?.enabled?core.historical_quarantine.protected_count:0,degraded:(cycle.degraded_reasons||[]).length}
   };
-  snap={state,clusters,evidence};return snap;
+  snap={state,clusters,evidence,metrics};return snap;
  }
  return {evaluate,get snapshot(){return snap},clusters:CLUSTERS};
 })();
 
+let vizSelected='core';
+function renderVizInspect(){
+ const snap=VisualAdapter.evaluate();
+ const m=snap.metrics||{};
+ const chips=[
+  ['core','Core'],['market','Market'],['capital','Capital'],['portfolio','Portfolio'],['execution','Execution'],['recovery','Recovery']
+ ];
+ const host=$('vizChips'); if(!host) return;
+ host.innerHTML=chips.map(([k,label])=>`<button data-viz="${k}" class="viz-chip ${k===vizSelected?'active':''}">${label}</button>`).join('');
+ host.querySelectorAll('[data-viz]').forEach(b=>b.onclick=()=>{vizSelected=b.dataset.viz; renderVizInspect();});
+ const d=m[vizSelected]||{};
+ const lines=Object.entries(d).map(([k,v])=>`<div><span style="opacity:.65">${esc(k.replaceAll('_',' '))}</span>: <b style="color:#e2e8f0">${esc(String(v))}</b></div>`).join('');
+ const st=snap.state||'idle';
+ const ev=(snap.evidence||[]).slice(0,6).join(', ');
+ $('vizDetail').innerHTML=`<div style="margin-bottom:4px"><span style="opacity:.65">state</span>: <b style="color:#67e8f9">${esc(st)}</b>${ev?` <span style="opacity:.55">· ${esc(ev)}</span>`:''}</div>${lines||'<div style="opacity:.6">No telemetry available.</div>'}<div style="margin-top:8px"><button id="vizReset" style="cursor:pointer;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.03);color:#cbd5e1;padding:3px 8px;border-radius:8px;font:11px Inter,sans-serif">Return to central overview</button></div>`;
+ const vr=$('vizReset'); if(vr) vr.onclick=()=>{if(window.SpectraNeural&&window.SpectraNeural.clearSelection)window.SpectraNeural.clearSelection(); vizSelected='core'; if(typeof renderVizInspect==='function') renderVizInspect();};
+}
+
 /* One WebGL2 context, mounted into whichever panel is visible. Read-only. */
 const SpectraNeural=(()=>{
- const canvas=$('neuralCanvas');
- let renderer,scene,camera,group,nodes,edges,pulses,core,glow,pulseData=[],edgeData=[];
- let stage=null,raf=0,last=0,frames=0,fpsStart=0,capFrame=0,reduced=false,contextLost=false,lowSamples=0,manualQuality=false;
+ let canvas=$('neuralCanvas');
+ let renderer,scene,camera,group,nodes,edges,pulses,core,glow,pulseData=[],edgeData=[],beams,clusterPulses,clusterPulseData=[],sweep,anchors=[],hubs,ripples=[],pickables=[],pickMeshes=[],subsystems=[];
+ let raycaster=null,mouseVec=null,hoveredCluster=null,selectedCluster=null,interactionBound=false;
+ let lastSnap=null,transients={},restoring=false,restoredAt=0;
+ const NODE_COUNT=126,SHELL_NODES=21;
+ const CLUSTER_NAMES=['intelligence','market','capital','execution','recovery','governor'];
+ const SUB_LABELS={intelligence:'INTELLIGENCE',market:'MARKET DATA',capital:'CAPITAL POOLS',execution:'EXECUTION',recovery:'RECOVERY',governor:'GOVERNOR'};
+ let stage=null,raf=0,last=0,frames=0,totalFrames=0,fpsStart=0,capFrame=0,reduced=false,contextLost=false,lowSamples=0,manualQuality=false;
  let lastAdapterKey='',qualityName=localStorage.getItem('spectra.visual.quality')||'balanced';
- const QUALITY={high:{dpr:1.5,pulses:48,cap:0},balanced:{dpr:1.25,pulses:34,cap:0},low:{dpr:1,pulses:18,cap:42}};
+ const QUALITY={high:{dpr:1.5,pulses:72,cap:0},balanced:{dpr:1.25,pulses:48,cap:0},low:{dpr:1,pulses:22,cap:42}};
  const INTENSITY={idle:.12,listening:.42,thinking:.85,analyzing:1,delegating:1.15,responding:.7,unavailable:0,error:.55,uncertain:.6};
- const CLUSTER_COLORS=[[.62,.42,1],[.35,.88,1],[.4,.7,1],[1,.55,.35],[.85,.4,1],[.4,.95,.7]];
+ const CLUSTER_COLORS=[[.62,.42,1],[.35,.88,1],[.45,.72,1],[1,.62,.35],[.34,.82,.78],[.55,.95,.72]];
  function activeReduced(){return reduced||!!($('reduceMotion')&&$('reduceMotion').checked)}
  function makeSprite(){
   const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');
@@ -1566,48 +2271,133 @@ const SpectraNeural=(()=>{
   grd.addColorStop(0,'rgba(255,255,255,1)');grd.addColorStop(.3,'rgba(190,180,255,.7)');grd.addColorStop(1,'rgba(100,80,255,0)');
   g.fillStyle=grd;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c);
  }
+ function makeLabelSprite(text,color){
+  const c=document.createElement('canvas'); c.width=256; c.height=64; const g=c.getContext('2d');
+  g.clearRect(0,0,256,64); g.font='700 22px Inter,Arial'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillStyle=color||'#cbd5e1'; g.shadowColor=color||'#67e8f9'; g.shadowBlur=10; g.fillText(text,128,32);
+  const t=new THREE.CanvasTexture(c); const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false,opacity:.92}));
+  s.scale.set(1.15,.28,1); return s;
+ }
+ function fitCamera(){
+  if(!camera||!stage) return;
+  const w=stage.clientWidth||600,h=stage.clientHeight||400;
+  camera.aspect=w/h;
+  // Fit bounding sphere of the neural core (radius ~3.5 incl. labels)
+  const radius=3.55;
+  const fov=camera.fov*Math.PI/180;
+  const fitH=radius/Math.tan(fov/2);
+  const fitW=fitH/camera.aspect;
+  camera.position.z=Math.max(fitH,fitW)*1.0;
+  camera.updateProjectionMatrix();
+ }
  function build(){
-  scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(42,1,.1,100);camera.position.z=5.4;
+  scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(44,1,.1,100);camera.position.z=7.5;
   group=new THREE.Group();scene.add(group);
-  const sprite=makeSprite(),N=60,pos=new Float32Array(N*3),col=new Float32Array(N*3);
+  const sprite=makeSprite(),N=NODE_COUNT,pos=new Float32Array(N*3),col=new Float32Array(N*3);
+  const radii=[1.18,1.48,1.78,2.08,2.38,2.68];
   for(let i=0;i<N;i++){
-   const shell=Math.floor(i/20),a=i*2.399963,r=[1.35,1.85,2.35][shell]*(.94+(i%7)*.012);
-   pos[i*3]=Math.cos(a)*r;pos[i*3+1]=Math.sin(a)*r*.72;pos[i*3+2]=(shell-1)*.45+Math.sin(i*1.7)*.12;
-   const c=CLUSTER_COLORS[i%6];col[i*3]=c[0];col[i*3+1]=c[1];col[i*3+2]=c[2];
+   const shell=Math.floor(i/SHELL_NODES),a=i*2.399963,r=radii[shell]*(.95+(i%7)*.009);
+   pos[i*3]=Math.cos(a)*r;pos[i*3+1]=Math.sin(a)*r*.74;pos[i*3+2]=(shell-2.5)*.32+Math.sin(i*1.7)*.1;
+   const c=CLUSTER_COLORS[shell];col[i*3]=c[0];col[i*3+1]=c[1];col[i*3+2]=c[2];
   }
   const ng=new THREE.BufferGeometry();ng.setAttribute('position',new THREE.BufferAttribute(pos,3));ng.setAttribute('color',new THREE.BufferAttribute(col,3));
-  nodes=new THREE.Points(ng,new THREE.PointsMaterial({size:.19,map:sprite,vertexColors:true,transparent:true,opacity:1,blending:THREE.AdditiveBlending,depthWrite:false}));
+  nodes=new THREE.Points(ng,new THREE.PointsMaterial({size:.17,map:sprite,vertexColors:true,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));
   group.add(nodes);
   edgeData=[];const ep=[];
-  for(let shell=0;shell<3;shell++)for(let j=0;j<20;j++){
-   const a=shell*20+j,b=shell*20+(j+1)%20,c=((shell+1)%3)*20+(j%20);
-   [[a,b],[a,c]].forEach(([x,y])=>{
-    const p1=new THREE.Vector3(pos[x*3],pos[x*3+1],pos[x*3+2]),p2=new THREE.Vector3(pos[y*3],pos[y*3+1],pos[y*3+2]);
-    edgeData.push([p1,p2]);ep.push(p1.x,p1.y,p1.z,p2.x,p2.y,p2.z);
-   });
+  const addEdge=(x,y)=>{const p1=new THREE.Vector3(pos[x*3],pos[x*3+1],pos[x*3+2]),p2=new THREE.Vector3(pos[y*3],pos[y*3+1],pos[y*3+2]);edgeData.push([p1,p2]);ep.push(p1.x,p1.y,p1.z,p2.x,p2.y,p2.z);};
+  for(let shell=0;shell<6;shell++)for(let j=0;j<SHELL_NODES;j++){
+   const base=shell*SHELL_NODES; addEdge(base+j,base+(j+1)%SHELL_NODES);
+   if(j%2===0)addEdge(base+j,base+(j+2)%SHELL_NODES);
+   const other=((shell+1)%6)*SHELL_NODES; addEdge(base+j,other+j);
+   if(j%3===0)addEdge(base+j,other+(j+4)%SHELL_NODES);
   }
   const eg=new THREE.BufferGeometry();eg.setAttribute('position',new THREE.Float32BufferAttribute(ep,3));
-  edges=new THREE.LineSegments(eg,new THREE.LineBasicMaterial({color:0xa78bfa,transparent:true,opacity:.4,blending:THREE.AdditiveBlending,depthWrite:false}));
+  edges=new THREE.LineSegments(eg,new THREE.LineBasicMaterial({color:0x94a3b8,transparent:true,opacity:.08,blending:THREE.AdditiveBlending,depthWrite:false}));
   group.add(edges);
-  const P=48,pp=new Float32Array(P*3);
-  pulseData=Array.from({length:P},(_,i)=>({edge:(i*7)%edgeData.length,phase:((i*37)%100)/100,speed:.12+(i%5)*.035}));
+  const P=72,pp=new Float32Array(P*3);
+  pulseData=Array.from({length:P},(_,i)=>({edge:(i*13)%Math.max(edgeData.length,1),phase:((i*37)%100)/100,speed:.12+(i%7)*.028}));
   const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pp,3));
-  pulses=new THREE.Points(pg,new THREE.PointsMaterial({size:.12,color:0x67e8f9,map:sprite,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));
+  pulses=new THREE.Points(pg,new THREE.PointsMaterial({size:.11,color:0x67e8f9,map:sprite,transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}));
   group.add(pulses);
-  core=new THREE.Mesh(new THREE.IcosahedronGeometry(.52,1),new THREE.MeshBasicMaterial({color:0xa78bfa,wireframe:true,transparent:true,opacity:.9}));
+  core=new THREE.Mesh(new THREE.IcosahedronGeometry(.5,1),new THREE.MeshBasicMaterial({color:0xa78bfa,wireframe:true,transparent:true,opacity:.9}));
   group.add(core);
-  glow=new THREE.Sprite(new THREE.SpriteMaterial({map:sprite,color:0x8b5cf6,transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false}));
-  glow.scale.set(3.2,3.2,1);group.add(glow);
-  const inner=new THREE.Sprite(new THREE.SpriteMaterial({map:sprite,color:0x67e8f9,transparent:true,opacity:.75,blending:THREE.AdditiveBlending,depthWrite:false}));
-  inner.scale.set(1.3,1.3,1);group.add(inner);
+  glow=new THREE.Sprite(new THREE.SpriteMaterial({map:sprite,color:0x8b5cf6,transparent:true,opacity:.5,blending:THREE.AdditiveBlending,depthWrite:false}));
+  glow.scale.set(3.0,3.0,1);group.add(glow);
+  const inner=new THREE.Sprite(new THREE.SpriteMaterial({map:sprite,color:0x67e8f9,transparent:true,opacity:.7,blending:THREE.AdditiveBlending,depthWrite:false}));
+  inner.scale.set(1.2,1.2,1);group.add(inner);
+  const hubIdx=[];for(let i=0;i<NODE_COUNT;i++)if(i%9===0)hubIdx.push(i);
+  const hp=new Float32Array(hubIdx.length*3),hc=new Float32Array(hubIdx.length*3);
+  hubIdx.forEach((idx,k)=>{hp[k*3]=pos[idx*3];hp[k*3+1]=pos[idx*3+1];hp[k*3+2]=pos[idx*3+2]; const c=CLUSTER_COLORS[Math.floor(idx/SHELL_NODES)];hc[k*3]=c[0];hc[k*3+1]=c[1];hc[k*3+2]=c[2]});
+  const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.BufferAttribute(hp,3));hg.setAttribute('color',new THREE.BufferAttribute(hc,3));
+  hubs=new THREE.Points(hg,new THREE.PointsMaterial({size:.3,map:sprite,vertexColors:true,transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}));group.add(hubs);
+  [0,1].forEach((i)=>{const ring=new THREE.Mesh(new THREE.TorusGeometry(.7+i*.22,.012,8,96),new THREE.MeshBasicMaterial({color:i?0x67e8f9:0xa78bfa,transparent:true,opacity:.45,blending:THREE.AdditiveBlending,depthWrite:false}));ring.rotation.x=.6+i*.5;ring.rotation.y=.3;group.add(ring);ripples.push(ring);});
+
+  // Distinct subsystem anchors placed in a deliberate ring around the core.
+  anchors=[];
+  const anchorDefs=[
+    {name:'governor',ang:-Math.PI/2,r:0.0,z:0.0}, // center/core overlay handled separately
+    {name:'intelligence',ang:-Math.PI/2,r:2.25,z:0.35},
+    {name:'market',ang:-Math.PI/6,r:2.35,z:-0.15},
+    {name:'execution',ang:Math.PI/6,r:2.35,z:0.15},
+    {name:'recovery',ang:Math.PI/2,r:2.25,z:-0.35},
+    {name:'capital',ang:5*Math.PI/6,r:2.35,z:0.1},
+    {name:'portfolio',ang:7*Math.PI/6,r:2.35,z:-0.1},
+  ];
+  const byName={};
+  anchorDefs.forEach(d=>{const v=d.r===0?new THREE.Vector3(0,0.2,0):new THREE.Vector3(Math.cos(d.ang)*d.r,Math.sin(d.ang)*d.r*0.62,d.z); byName[d.name]=v;});
+  // keep CLUSTER_NAMES mapping order for compatibility with adapter
+  CLUSTER_NAMES.forEach((n)=>anchors.push(byName[n]||new THREE.Vector3()));
+
+  const bp=[];anchors.forEach(v=>bp.push(0,0.15,0,v.x,v.y,v.z));
+  const bc=new Float32Array(anchors.length*2*3);
+  const bg=new THREE.BufferGeometry();bg.setAttribute('position',new THREE.Float32BufferAttribute(bp,3));bg.setAttribute('color',new THREE.BufferAttribute(bc,3));
+  beams=new THREE.LineSegments(bg,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:0.95,blending:THREE.AdditiveBlending,depthWrite:false}));group.add(beams);
+  const CP=24,cp=new Float32Array(CP*3);
+  clusterPulseData=Array.from({length:CP},(_,i)=>({cluster:i%6,phase:((i*29)%100)/100,speed:.18+(i%4)*.06}));
+  const cpg=new THREE.BufferGeometry();cpg.setAttribute('position',new THREE.BufferAttribute(cp,3));
+  clusterPulses=new THREE.Points(cpg,new THREE.PointsMaterial({size:.13,color:0xa78bfa,map:sprite,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));group.add(clusterPulses);
+  sweep=new THREE.Mesh(new THREE.RingGeometry(1.45,1.48,96),new THREE.MeshBasicMaterial({color:0x8b5cf6,transparent:true,opacity:0,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));sweep.rotation.x=.45;group.add(sweep);
+
+  // Distinct subsystem 3D objects
+  subsystems.forEach(s=>{try{group.remove(s.group)}catch(e){}});
+  subsystems=CLUSTER_NAMES.map((name,i)=>{
+   const anchor=anchors[i].clone();
+   const g=new THREE.Group(); g.position.copy(anchor);
+   const color=new THREE.Color(CLUSTER_COLORS[i][0],CLUSTER_COLORS[i][1],CLUSTER_COLORS[i][2]);
+   const mat=()=>new THREE.MeshBasicMaterial({color,wireframe:true,transparent:true,opacity:0.55,blending:THREE.AdditiveBlending,depthWrite:false});
+   const solid=()=>new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.12,blending:THREE.AdditiveBlending,depthWrite:false});
+   let mesh;
+   if(name==='intelligence'){ mesh=new THREE.Mesh(new THREE.IcosahedronGeometry(.34,1),mat()); const r=new THREE.Mesh(new THREE.TorusGeometry(.52,.01,8,64),mat()); r.rotation.x=1.2; g.add(r); }
+   else if(name==='market'){ mesh=new THREE.Mesh(new THREE.OctahedronGeometry(.34,0),mat()); const r=new THREE.Mesh(new THREE.TorusGeometry(.5,.012,8,6),mat()); r.rotation.x=Math.PI/2; g.add(r); }
+   else if(name==='capital'){ mesh=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.42,8,1,true),mat()); const top=new THREE.Mesh(new THREE.TorusGeometry(.28,.01,8,32),mat()); top.position.y=.21; top.rotation.x=Math.PI/2; const bot=top.clone(); bot.position.y=-.21; g.add(top,bot); }
+   else if(name==='execution'){ mesh=new THREE.Mesh(new THREE.BoxGeometry(.45,.45,.45),mat()); const innerBox=new THREE.Mesh(new THREE.BoxGeometry(.25,.25,.25),solid()); g.add(innerBox); }
+   else if(name==='recovery'){ mesh=new THREE.Mesh(new THREE.TorusKnotGeometry(.24,.055,72,10,2,3),mat()); }
+   else { mesh=new THREE.Mesh(new THREE.SphereGeometry(.33,16,12),mat()); const ring=new THREE.Mesh(new THREE.TorusGeometry(.5,.012,8,64),mat()); ring.rotation.x=.8; g.add(ring); }
+   g.add(mesh);
+   const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:sprite,color,transparent:true,opacity:.35,blending:THREE.AdditiveBlending,depthWrite:false}));
+   halo.scale.set(1.2,1.2,1); g.add(halo);
+   const label=makeLabelSprite(SUB_LABELS[name]||name.toUpperCase(),'#dbeafe'); label.position.set(0,-.62,0); g.add(label);
+   group.add(g);
+   return {name,group:g,mesh,halo,anchor:anchor.clone(),color,baseScale:1};
+  });
+
   const sc=document.createElement('canvas');sc.width=sc.height=128;const sg=sc.getContext('2d');
   sg.clearRect(0,0,128,128);sg.font='800 96px Inter,Arial';sg.textAlign='center';sg.textBaseline='middle';
   sg.shadowColor='#a78bfa';sg.shadowBlur=18;sg.fillStyle='#f4f1ff';sg.fillText('S',64,68);
   const letter=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(sc),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
-  letter.scale.set(.95,.95,1);letter.position.z=.62;group.add(letter);
+  letter.scale.set(.9,.9,1);letter.position.set(0,0.15,0.62);group.add(letter);
+
+  pickMeshes.forEach(m=>{try{group.remove(m)}catch(e){}});
+  pickMeshes=CLUSTER_NAMES.map((name,i)=>{
+   const p=anchors[i]||new THREE.Vector3();
+   const m=new THREE.Mesh(new THREE.SphereGeometry(0.55,16,16),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.001,depthWrite:false}));
+   m.position.copy(p); m.userData.cluster=name; group.add(m); return m;
+  });
+  pickables=pickMeshes;
+  raycaster=new THREE.Raycaster(); mouseVec=new THREE.Vector2();
   applyQuality(qualityName);
  }
- function resize(){if(!renderer||!stage)return;const w=stage.clientWidth||224,h=stage.clientHeight||224;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+ function resize(){if(!renderer||!stage)return;const w=Math.max(1,stage.clientWidth||600),h=Math.max(1,stage.clientHeight||420);renderer.setSize(w,h,false);fitCamera()}
  function applyQuality(name,manual){
   if(manual)manualQuality=true;
   qualityName=QUALITY[name]?name:'balanced';localStorage.setItem('spectra.visual.quality',qualityName);
@@ -1623,33 +2413,103 @@ const SpectraNeural=(()=>{
   const snap=VisualAdapter.evaluate();const key=snap.state+'|'+VisualAdapter.clusters.map(c=>snap.clusters[c]).join('');
   if(key===lastAdapterKey)return;lastAdapterKey=key;
   const arr=nodes.geometry.attributes.color.array;
-  for(let i=0;i<60;i++){
-   const c=CLUSTER_COLORS[i%6],name=VisualAdapter.clusters[i%6],level=snap.clusters[name]||0;
+  for(let i=0;i<NODE_COUNT;i++){
+   const region=Math.floor(i/SHELL_NODES),c=CLUSTER_COLORS[region],name=VisualAdapter.clusters[region],level=snap.clusters[name]||0;
    arr[i*3]=c[0]*(.35+level*.9);arr[i*3+1]=c[1]*(.35+level*.9);arr[i*3+2]=c[2]*(.35+level*.9);
   }
   nodes.geometry.attributes.color.needsUpdate=true;
   setText('vizNeuralState',snap.state+(snap.evidence.length?' · '+snap.evidence.length:''));
  }
  function frame(t){
+  if(activeReduced()){ raf=0; try{updateAdapter(); if(renderer){renderer.render(scene,camera); totalFrames++;}}catch(e){} return; }
+  const _nativeMin=window.__spectraNativeMinimized;
+  const _hidden=_nativeMin===true ? true : (_nativeMin===false ? false : !!document.hidden);
+  if(_hidden){ cancelAnimationFrame(raf); raf=0; last=t; return; }
   raf=requestAnimationFrame(frame);
-  if(!panelVisible()||document.hidden||contextLost){last=t;return}
+  if(!panelVisible()||contextLost){last=t;return}
   const snap=VisualAdapter.evaluate();const state=snap.state;
   const idle=state==='idle'||state==='unavailable';
   const cap=idle?(QUALITY[qualityName].cap||33):QUALITY[qualityName].cap;
   if(cap&&t-capFrame<cap)return;capFrame=t;
   const dt=Math.min(.05,t-last>0?(t-last)/1000:.016);last=t;
   const k=INTENSITY[state]===undefined?.12:INTENSITY[state];
+  const burst=Math.pow(Math.max(0,Math.sin(t*.00041)),8);
   group.rotation.y+=dt*(.05+k*.42);group.rotation.x=Math.sin(t*.00018)*.1;
+  group.rotation.z=Math.sin(t*.00012)*.055;
   core.rotation.x+=dt*(.2+k);core.rotation.y+=dt*(.3+k*1.4);
-  glow.material.opacity=.35+k*.55;nodes.material.opacity=.65+k*.4;edges.material.opacity=.22+k*.35;
+  hubs.rotation.y-=dt*(.09+k*.3);hubs.material.opacity=.55+k*.4+burst*.25;
+  ripples.forEach((ring,i)=>{ring.rotation.z+=dt*(i?-.2:.16)*(1+k);ring.material.opacity=.18+k*.3+burst*.22;
+   ring.scale.setScalar(1+burst*.09)});
+  const busy=state==='thinking'||state==='analyzing'||state==='delegating'||state==='responding';
+  glow.material.opacity=.30+k*.45+burst*.15;nodes.material.opacity=.55+k*.35;edges.material.opacity=.04+(busy?0.08:0.02);
   const arr=pulses.geometry.attributes.position.array;const n=QUALITY[qualityName].pulses;
   for(let i=0;i<n;i++){
    const p=pulseData[i],[a,b]=edgeData[p.edge],f=(p.phase+t*.00013*p.speed*(1+k*3))%1;
    arr[i*3]=a.x+(b.x-a.x)*f;arr[i*3+1]=a.y+(b.y-a.y)*f;arr[i*3+2]=a.z+(b.z-a.z)*f;
   }
   pulses.geometry.attributes.position.needsUpdate=true;
+  // Event-driven transitions from real telemetry diffs (no fabricated activity).
+  if(lastSnap){
+   CLUSTER_NAMES.forEach(n=>{
+    const prev=Number(lastSnap.clusters?.[n]||0), cur=Number(snap.clusters?.[n]||0);
+    if(cur>prev+0.15) transients[n]=Math.max(transients[n]||0,1);
+    if(n==='execution' && Number(snap.metrics?.execution?.realized_exit_fills||0)>Number(lastSnap.metrics?.execution?.realized_exit_fills||0)) transients.execution=1.2;
+    if(n==='market' && String(snap.metrics?.market?.freshness||'')==='fresh' && String(lastSnap.metrics?.market?.freshness||'')!=='fresh') transients.market=1.0;
+   });
+   if((snap.evidence||[]).includes('reconciliation_exception') && !(lastSnap.evidence||[]).includes('reconciliation_exception')) transients.governor=1.0;
+  }
+  lastSnap=snap;
+
+  const selName=selectedCluster||hoveredCluster||null;
+  const selIdx=CLUSTER_NAMES.indexOf(selName||'');
+  const activeClusters=VisualAdapter.clusters.map((name,i)=>Number(snap.clusters[name]||0)>0.2?i:-1).filter(i=>i>=0);
+  // Pathways connect when processes are active/selected; otherwise stay quiet.
+  if(beams.geometry.attributes.color){
+   const bca=beams.geometry.attributes.color.array;
+   for(let i=0;i<CLUSTER_NAMES.length;i++){
+    const name=CLUSTER_NAMES[i];
+    const level=Math.max(0,Math.min(1,Number(snap.clusters?.[name]||0)));
+    const isSel=selName===name;
+    const on=isSel || level>0.35 || (busy && level>0.2);
+    const c=CLUSTER_COLORS[i];
+    const intensity=on ? (isSel?1.0:(0.25+level*0.75)) : 0.02;
+    for(let vtx=0;vtx<2;vtx++){
+     const idx=(i*2+vtx)*3;
+     bca[idx]=c[0]*intensity; bca[idx+1]=c[1]*intensity; bca[idx+2]=c[2]*intensity;
+    }
+   }
+   beams.geometry.attributes.color.needsUpdate=true;
+  }
+  clusterPulses.material.opacity=(busy||selIdx>=0)?0.75:0.15;
+  const ca=clusterPulses.geometry.attributes.position.array;
+  for(let i=0;i<clusterPulseData.length;i++){
+   const cp=clusterPulseData[i],target=anchors[cp.cluster];
+   const f=(cp.phase+t*.00022*cp.speed*(1+k))%1;
+   const u=(state==='responding')?1-f:f;
+   ca[i*3]=target.x*u;ca[i*3+1]=target.y*u;ca[i*3+2]=target.z*u;
+  }
+  clusterPulses.geometry.attributes.position.needsUpdate=true;
+  const sweepScale=1+((t*.00035*(1+k))%1)*.9;
+  sweep.scale.setScalar(sweepScale);sweep.material.opacity=busy?Math.max(0,.22-(sweepScale-1)*.2):(selIdx>=0?0.08:0);
+
+  // Animate distinct subsystems by real cluster level + transient event pulses.
+  subsystems.forEach((s,i)=>{
+   const level=Math.max(0,Math.min(1,Number(snap.clusters?.[s.name]||0)));
+   const pulse=transients[s.name]||0;
+   if(pulse>0) transients[s.name]=Math.max(0,pulse-dt*0.8);
+   const selected=s.name===selName;
+   const dimmed=selName && !selected;
+   const sScale=1 + level*0.18 + pulse*0.22 + (selected?0.12:0);
+   s.group.scale.setScalar(sScale);
+   s.group.rotation.y += dt*(0.25 + level*0.8 + pulse);
+   s.group.rotation.x += dt*0.12;
+   if(s.mesh && s.mesh.material){ s.mesh.material.opacity = dimmed?0.18:(0.35 + level*0.55 + pulse*0.35); }
+   if(s.halo && s.halo.material){ s.halo.material.opacity = dimmed?0.08:(0.18 + level*0.45 + pulse*0.5); }
+   s.group.position.y = s.anchor.y + Math.sin(t*0.001 + i)*0.03*(0.5+level);
+  });
+  core.material.opacity=.55+k*.35 + (selIdx>=0?0.08:0);
   renderer.render(scene,camera);
-  frames++;if(t-fpsStart>1800){
+  totalFrames++; frames++;if(t-fpsStart>1800){
    const fps=frames*1000/(t-fpsStart);frames=0;fpsStart=t;
    lowSamples=fps<28?lowSamples+1:0;
    if(!manualQuality&&lowSamples>=3){if(qualityName==='high')applyQuality('balanced');else if(qualityName==='balanced'&&fps<22)applyQuality('low');lowSamples=0}
@@ -1664,37 +2524,275 @@ const SpectraNeural=(()=>{
   clearMarks();
   const host=target.closest('.system-viz')||target.closest('.intel-stage');
   if(host)host.classList.add('webgl-active');
-  if(activeReduced())renderer.render(scene,camera);
+  if(activeReduced()){renderer.render(scene,camera);totalFrames++;}
  }
- function init(){
-  if(!window.THREE||!canvas){document.body.dataset.graphics='svg-fallback';return false}
+ function pickCluster(ev){
+  if(!raycaster||!mouseVec||!canvas||!camera||!pickables.length) return null;
+  const rect=canvas.getBoundingClientRect();
+  const x=((ev.clientX-rect.left)/Math.max(rect.width,1))*2-1;
+  const y=-(((ev.clientY-rect.top)/Math.max(rect.height,1))*2-1);
+  mouseVec.set(x,y); raycaster.setFromCamera(mouseVec,camera);
+  const hits=raycaster.intersectObjects(pickables,false);
+  return hits.length?hits[0].object.userData.cluster||null:null;
+ }
+ function onPointerMove(ev){
+  const c=pickCluster(ev);
+  hoveredCluster=c;
+  canvas.style.cursor=c?'pointer':'default';
+ }
+ function onClick(ev){
+  const c=pickCluster(ev);
+  if(!c) return;
+  selectedCluster=c; vizSelected=c;
+  if(typeof renderVizInspect==='function') renderVizInspect();
+ }
+ function bindInteraction(){
+  if(!canvas) return;
+  canvas.removeEventListener('pointermove', onPointerMove);
+  canvas.removeEventListener('click', onClick);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('click', onClick);
+  interactionBound=true;
+ }
+ function attachCanvasEvents(){
+  if(!canvas) return;
+  canvas.addEventListener('webglcontextlost',e=>{
+   e.preventDefault();
+   if(restoring) return;
+   contextLost=true;
+   window.__snContextLostAt=Date.now();
+   cancelAnimationFrame(raf); raf=0;
+   document.body.dataset.graphics='context-lost';
+   clearMarks();
+   setFallbackVisible(false);
+   setVizStatus('Context lost — attempting recovery…','warn');
+  });
+  canvas.addEventListener('webglcontextrestored',()=>{
+   restoring=true;
+   try{
+    contextLost=false;
+    const ok=init(true);
+    window.__snContextRestoredAt=Date.now();
+    window.__snContextRestoreOk=!!ok;
+    if(!ok){enterFallback('webgl-restore-failed')}
+   }finally{restoring=false;}
+  });
+ }
+ function recreateCanvas(){
+  const old=canvas||document.getElementById('neuralCanvas');
+  const parent=(old&&old.parentElement)||$('systemStage')||$('intelStage');
+  const fresh=document.createElement('canvas');
+  fresh.id='neuralCanvas'; fresh.className=(old&&old.className)||'neural-canvas';
+  fresh.setAttribute('aria-label',(old&&old.getAttribute('aria-label'))||'Spectra neural visualization');
+  if(old&&old.style&&old.style.cssText) fresh.style.cssText=old.style.cssText;
+  if(old&&old.parentElement) old.parentElement.replaceChild(fresh, old);
+  else if(parent) parent.appendChild(fresh);
+  canvas=fresh; interactionBound=false; attachCanvasEvents(); bindInteraction();
+ }
+ function setVizStatus(msg,tone){
+  const el=document.getElementById('vizNeuralState'); if(el) el.textContent=msg;
+  const host=document.getElementById('systemViz'); if(host) host.dataset.vizStatusTone=tone||'';
+ }
+ function setFallbackVisible(show){
+  const fb=document.getElementById('vizFallback'); if(fb) fb.hidden=!show;
+  const svg=document.querySelector('#systemViz .sys-svg'); if(svg) svg.style.display=show?'none':'';
+ }
+ function enterFallback(reason){
+  cancelAnimationFrame(raf); raf=0;
+  contextLost=false;
+  document.body.dataset.graphics=reason||'svg-fallback';
+  clearMarks();
+  if(canvas) canvas.style.display='none';
+  setFallbackVisible(true);
+  setVizStatus('Degraded 2D fallback — WebGL unavailable','warn');
+  renderFallback();
+ }
+ function renderFallback(){
+  const fb=document.getElementById('vizFallback'); if(!fb) return;
+  const snap=VisualAdapter.evaluate();
+  const names=CLUSTER_NAMES;
+  const rows=names.map(n=>{
+   const lvl=Math.max(0,Math.min(1,Number(snap.clusters?.[n]||0)));
+   const pct=Math.round(lvl*100);
+   const sel=(selectedCluster===n)?' selected':'';
+   return `<button type="button" class="viz-fb-row${sel}" data-fb-cluster="${n}"><span class="viz-fb-name">${SUB_LABELS[n]||n.toUpperCase()}</span><span class="viz-fb-bar"><i style="width:${pct}%"></i></span><span class="viz-fb-pct">${pct}%</span></button>`;
+  }).join('');
+  fb.innerHTML=`<div class="viz-fb-head"><b>Spectra Core</b><span class="viz-fb-badge">2D DEGRADED</span></div><div class="viz-fb-state">${(snap.state||'unknown').toUpperCase()} · real telemetry</div><div class="viz-fb-list">${rows}</div><div class="viz-fb-note">WebGL2 unavailable or recovery failed. Subsystem status remains live.</div>`;
+  fb.querySelectorAll('[data-fb-cluster]').forEach(btn=>btn.addEventListener('click',()=>{selectedCluster=btn.dataset.fbCluster;vizSelected=selectedCluster;if(typeof renderVizInspect==='function')renderVizInspect();renderFallback();}));
+ }
+ function init(fromRestore,opts){
+  opts=opts||{};
+  if(opts.forceFallback){ enterFallback(opts.forceFallbackReason||'svg-fallback-forced'); return false; }
+  if(!window.THREE||!canvas){ enterFallback('svg-fallback-no-three'); return false }
   try{
+   if(fromRestore) recreateCanvas();
+   if(renderer){try{renderer.dispose()}catch(e){} renderer=null;}
    renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
    renderer.setClearColor(0x000000,0);build();
+   setFallbackVisible(false);
+   if(canvas) canvas.style.display='';
    reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-   stage=$('systemStage');if(stage)stage.appendChild(canvas);
+   stage=$('systemStage');if(stage&&!stage.contains(canvas))stage.appendChild(canvas);
    resize();window.addEventListener('resize',resize);
+   bindInteraction();
    document.body.dataset.graphics='webgl2';applyQuality(qualityName);
    mount(document.body.dataset.view||'overview');
    lastAdapterKey='';updateAdapter();
-   if(!activeReduced())raf=requestAnimationFrame(frame);else renderer.render(scene,camera);
+   cancelAnimationFrame(raf); raf=0;
+   if(!activeReduced()){raf=requestAnimationFrame(frame);} else {renderer.render(scene,camera); totalFrames++;}
+   window.__snInitErr=null;
+   restoredAt=Date.now();
+   window.__snLastInitAt=restoredAt;
    return true;
-  }catch(exc){document.body.dataset.graphics='svg-fallback';if(canvas)canvas.style.display='none';return false}
+  }catch(exc){
+   window.__snInitErr=String(exc&&exc.stack||exc);
+   enterFallback('svg-fallback-init-error');
+   return false
+  }
  }
- canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;cancelAnimationFrame(raf);document.body.dataset.graphics='context-lost';clearMarks()});
- canvas.addEventListener('webglcontextrestored',()=>{contextLost=false;document.body.dataset.graphics='webgl2';init()});
- return {init,mount,setState:s=>{if(activeReduced()&&renderer){updateAdapter();renderer.render(scene,camera)}},
-         setQuality:applyQuality,adapter:VisualAdapter,get renderer(){return document.body.dataset.graphics||'pending'}};
+ attachCanvasEvents();
+ function syncMotion(){
+  reduced=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if(document.body.dataset.graphics!=='webgl2'||!renderer) return;
+  if(activeReduced()){ cancelAnimationFrame(raf); raf=0; try{updateAdapter(); renderer.render(scene,camera); totalFrames++;}catch(e){} }
+  else if(!raf && !contextLost){ const _nm=window.__spectraNativeMinimized; const _hid=_nm===true?true:(_nm===false?false:!!document.hidden); if(!_hid){ last=performance.now(); raf=requestAnimationFrame(frame); } }
+ }
+ return {init,mount,syncMotion,
+         setState:s=>{if(activeReduced()&&renderer&&document.body.dataset.graphics==='webgl2'){updateAdapter();renderer.render(scene,camera);totalFrames++;}},
+         setQuality:applyQuality,adapter:VisualAdapter,clearSelection:()=>{selectedCluster=null;hoveredCluster=null;if(document.body.dataset.graphics!=='webgl2')renderFallback();},selectCluster:(n)=>{selectedCluster=n;if(document.body.dataset.graphics!=='webgl2')renderFallback();},
+         get renderer(){return document.body.dataset.graphics||'pending'},
+         get contextLost(){return !!contextLost},
+         get rafActive(){return !!raf},
+         get canvas(){return canvas},
+         renderFallback,
+         __test:{
+          loseContext(){
+           const c=canvas; if(!c) return {ok:false,reason:'no-canvas'};
+           const gl=c.getContext('webgl2')||c.getContext('webgl');
+           const ext=gl&&gl.getExtension && gl.getExtension('WEBGL_lose_context');
+           if(!ext) return {ok:false,reason:'no-WEBGL_lose_context'};
+           ext.loseContext();
+           return {ok:true,mode:'WEBGL_lose_context'};
+          },
+          restoreContext(){
+           const c=canvas; if(!c) return {ok:false,reason:'no-canvas'};
+           const gl=c.getContext('webgl2')||c.getContext('webgl');
+           const ext=gl&&gl.getExtension && gl.getExtension('WEBGL_lose_context');
+           if(!ext) return {ok:false,reason:'no-WEBGL_lose_context'};
+           ext.restoreContext();
+           return {ok:true,mode:'WEBGL_lose_context'};
+          },
+          // Deterministic test seams: dispatch real events to exercise real handlers.
+          // Used when WEBGL_lose_context restore event is unreliable in QtWebEngine.
+          // Clearly simulated restoration of the application recovery path, not physical GPU recovery.
+          simulateContextLost(){
+           const c=canvas; if(!c) return {ok:false,reason:'no-canvas'};
+           const ev=new Event('webglcontextlost');
+           c.dispatchEvent(ev);
+           return {ok:true,mode:'synthetic-event',graphics:document.body.dataset.graphics};
+          },
+          simulateContextRestored(){
+           const c=canvas; if(!c) return {ok:false,reason:'no-canvas'};
+           const ev=new Event('webglcontextrestored');
+           c.dispatchEvent(ev);
+           return {ok:true,mode:'synthetic-event',graphics:document.body.dataset.graphics,restoreOk:!!window.__snContextRestoreOk};
+          },
+          // Direct recovery-path seam: same logic as webglcontextrestored handler.
+          recoverPath(){
+           restoring=true;
+           try{ contextLost=false; const ok=init(true); window.__snContextRestoredAt=Date.now(); window.__snContextRestoreOk=!!ok; if(!ok) enterFallback('webgl-restore-failed'); return {ok:!!ok,mode:'direct-recovery-path'}; }
+           finally{ restoring=false; }
+          },
+          forceFallback(){ return !!init(false,{forceFallback:true,forceFallbackReason:'svg-fallback-test'}); },
+          forceWebGL(){ if(canvas) canvas.style.display=''; setFallbackVisible(false); return !!init(false); },
+          snapshot(){
+           return {graphics:document.body.dataset.graphics,contextLost:!!contextLost,restoring:!!restoring,raf:!!raf,totalFrames:totalFrames,selected:selectedCluster,hovered:hoveredCluster,rendererOk:!!renderer,canvas:!!canvas,canvasInDom:!!(canvas&&canvas.isConnected),fallbackHidden:!!(document.getElementById('vizFallback')&&document.getElementById('vizFallback').hidden),subsystems:subsystems.length,reduced:!!activeReduced(),stageOk:!!stage,stageId:stage?.id||null,panelVisible:panelVisible(),view:document.body.dataset.view||null};
+          }
+         }};
 })();window.SpectraNeural=SpectraNeural;
 SpectraNeural.init();
 $('visualQuality').addEventListener('change',e=>SpectraNeural.setQuality(e.target.value,true));
-$('reduceMotion').addEventListener('change',()=>{
- if(SpectraNeural.renderer!=='webgl2')return;
- const c=document.getElementById('neuralCanvas');
- if($('reduceMotion').checked){SpectraNeural.setState('idle')}
-});
+$('reduceMotion').addEventListener('change',()=>{ if(window.SpectraNeural&&SpectraNeural.syncMotion) SpectraNeural.syncMotion(); });
+try{ const mq=window.matchMedia('(prefers-reduced-motion: reduce)'); if(mq&&mq.addEventListener) mq.addEventListener('change',()=>{ if(window.SpectraNeural&&SpectraNeural.syncMotion) SpectraNeural.syncMotion(); }); }catch(e){}
+document.addEventListener('visibilitychange',()=>{ if(window.SpectraNeural&&SpectraNeural.syncMotion) SpectraNeural.syncMotion(); });
+window.addEventListener('spectra-native-visibility',()=>{ if(window.SpectraNeural&&SpectraNeural.syncMotion) SpectraNeural.syncMotion(); });
 loadConversations().catch(e=>notify('Conversation history unavailable: '+e.message));
+let portfolioPollTimer=null;
+let marketSSE=null, marketSSEConnected=false;
+function schedulePortfolioPoll(delay){
+  if(typeof delay!=='number')delay=(marketSSEConnected?30000:5000);
+  clearTimeout(portfolioPollTimer);
+  portfolioPollTimer=setTimeout(function(){if(document.body.dataset.view==='portfolio'||currentStatus.core_online)refreshPortfolio();},delay);
+}
+function applyLiveTicker(t){
+  if(!t||!t.pair)return;
+  const price=Number(t.price); if(!Number.isFinite(price)||price<=0)return;
+  const ts=Number(t.timestamp)||Date.now()/1000;
+  let touched=false;
+  for(const r of (portfolioRows||[])){
+    if(r.asset!==t.pair) continue;
+    const qty=Number(r.numeric&&r.numeric.quantity);
+    const basis=Number(r.numeric&&r.numeric.basis);
+    if(!Number.isFinite(qty)||qty<=0) continue;
+    const mv=qty*price;
+    const net=mv-basis;
+    const pct=basis>0?net/basis:null;
+    const estExitFee=mv*0.004;
+    const netAfter=net-estExitFee;
+    r.market_price=price.toFixed(10);
+    r.market_value=mv.toFixed(8);
+    r.unrealized_net=net.toFixed(8);
+    r.pnl_percent=pct===null?'—':(pct*100).toFixed(4)+'%';
+    r.estimated_exit_fee=estExitFee.toFixed(8);
+    r.net_after_fees_est=netAfter.toFixed(8);
+    r.price_timestamp=ts;
+    r.numeric=r.numeric||{};
+    r.numeric.price=price; r.numeric.value=mv; r.numeric.net=net; r.numeric['pnl_percent']=pct;
+    r.numeric.estimated_exit_fee=estExitFee; r.numeric.net_after_fees_est=netAfter;
+    touched=true;
+  }
+  if(!touched) return;
+  // update DOM rows in-place
+  document.querySelectorAll('#portfolioRows tr[data-asset="'+CSS.escape(t.pair)+'"]').forEach(tr=>{
+    const lot=tr.getAttribute('data-lot');
+    const r=portfolioRows.find(x=>x.lot_id===lot);
+    if(!r) return;
+    const cls=PNL_CLASS(r.numeric.net);
+    const netAfterCls=PNL_CLASS(r.numeric.net_after_fees_est);
+    const set=(sel,val,clsName)=>{const el=tr.querySelector(sel); if(!el) return; el.textContent=val; if(clsName!==undefined){el.className=clsName;}};
+    set('.live-price',r.market_price);
+    set('.live-value',r.market_value);
+    set('.live-net',r.unrealized_net,cls+' live-net');
+    set('.live-pct',pctDisplay(r.pnl_percent),cls+' live-pct');
+    set('.live-net-after',r.net_after_fees_est,netAfterCls+' live-net-after');
+    set('.live-updated',new Date(ts*1000).toLocaleTimeString(),'live-updated');
+    tr.querySelectorAll('.live-price,.live-value,.live-net,.live-pct,.live-net-after').forEach(el=>{el.classList.remove('price-flash');void el.offsetWidth;el.classList.add('price-flash')});
+  });
+  // update summary/status line quickly
+  const priced=(portfolioRows||[]).filter(r=>r.numeric&&r.numeric.net!==null&&Number(r.numeric.quantity)>0);
+  const invested=priced.reduce((a,r)=>a+Number(r.numeric.basis||0),0);
+  const value=priced.reduce((a,r)=>a+Number(r.numeric.value||0),0);
+  const net=value-invested;
+  setText('pfValue',priced.length?('$'+value.toFixed(8)):'—');
+  setText('pfNet',priced.length?('$'+net.toFixed(8)):'—'); setClass('pfNet',PNL_CLASS(net));
+  setText('pfPct',priced.length&&invested>0?((net/invested*100).toFixed(4)+'%'):'—'); setClass('pfPct',PNL_CLASS(net));
+  setText('mdUnrealized',priced.length?('$'+net.toFixed(8)):'—');
+  setText('mdLastUpdate',new Date(ts*1000).toLocaleTimeString());
+}
+function connectMarketStream(){
+  if(marketSSE){try{marketSSE.close()}catch(e){}}
+  try{marketSSE=new EventSource('/api/stream');}catch(e){marketSSEConnected=false;return}
+  const normState=s=>{s=s||'UNAVAILABLE'; return s==='LIVE'?'FRESH':s;};
+  const applyState=st=>{st=normState(st); setText('mdState',st); setClass('mdState','pill '+(st==='FRESH'?'good':(st==='DELAYED'?'warn':'bad')));};
+  marketSSE.onopen=()=>{marketSSEConnected=true;};
+  marketSSE.onerror=()=>{marketSSEConnected=false; applyState('ERROR');};
+  marketSSE.addEventListener('ticker',ev=>{try{applyLiveTicker(JSON.parse(ev.data))}catch(e){}});
+  marketSSE.addEventListener('status',ev=>{try{const d=JSON.parse(ev.data); const ws=d.ws||{}; applyState((d.market_feed&&d.market_feed.state)||ws.state||'UNAVAILABLE'); if(ws.last_message_at) setText('mdLastUpdate',new Date(ws.last_message_at*1000).toLocaleTimeString()); else setText('mdLastUpdate','UNAVAILABLE');}catch(e){}});
+  marketSSE.addEventListener('ping',ev=>{try{const d=JSON.parse(ev.data); const ws=d.ws||{}; applyState((d.market_feed&&d.market_feed.state)||ws.state||'UNAVAILABLE');}catch(e){}});
+}
+connectMarketStream();
 refreshPortfolio();
+loadResetPreview();
 refresh();
 </script>
 </body>

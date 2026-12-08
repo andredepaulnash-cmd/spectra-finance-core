@@ -15,26 +15,36 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .policy import (MAX_ACTIVE_VCAP_SHARDS_PER_ASSET, MAX_ASSET_GROSS_NOTIONAL,
-                     INITIAL_ENTRY_NOTIONAL, BUY_FEE_RATE)
+                     INITIAL_ENTRY_NOTIONAL, BUY_FEE_RATE,
+                     VCAP_CONFIGURED_SHARDS_PER_ASSET, VCAP_SHARD_LADDER)
 
 ZERO = Decimal("0")
 STRATEGY_VERSION = "alpha2-recovery-v1"
 DCA_THRESHOLDS = (Decimal("-0.0177"), Decimal("-0.0277"),
                   Decimal("-0.0477"), Decimal("-0.0677"))
 DCA_MULTIPLIERS = (Decimal("1"), Decimal("2"), Decimal("4"), Decimal("8"))
-VCAP_THRESHOLDS = (Decimal("-0.0777"), Decimal("-0.0974"), Decimal("-0.1174"),
-                   Decimal("-0.1777"), Decimal("-0.1777"))
-VCAP_STEP_IDS = ("VCAP_1", "FAT1_2", "SKINNY_1", "SKINNY_END", "FAT2_1")
-# Architect-approved aggressive VCAP schedule, in VCAP_STEP_IDS order.
-# Total VCAP = 120 + 180 + 240 + 300 + 360 = 1,200 gross.
-APPROVED_VCAP_GROSS = tuple(Decimal(v) for v in ("120", "180", "240", "300", "360"))
+# Authoritative VCAP per-shard ladder (Architect 2026-12-02, R-064/D-001): 4 configured shards,
+# max 2 simultaneously active, each active shard independently follows this ladder.
+# Amounts are per-shard allocations, not divided between shards.
+VCAP_LADDER_LEVELS = VCAP_SHARD_LADDER  # ((threshold, gross), ...)
+VCAP_SHARD_SLOT_IDS = tuple(f"VCAP_S{i}" for i in range(1, VCAP_CONFIGURED_SHARDS_PER_ASSET + 1))
+VCAP_STEP_IDS = tuple(f"{slot}_L{lvl}" for slot in VCAP_SHARD_SLOT_IDS for lvl in range(1, len(VCAP_LADDER_LEVELS) + 1))
+APPROVED_VCAP_GROSS = tuple(gross for _slot in VCAP_SHARD_SLOT_IDS for _t, gross in VCAP_LADDER_LEVELS)
+VCAP_THRESHOLDS = tuple(t for t, _ in VCAP_LADDER_LEVELS)  # compatibility: ladder thresholds
 # Candidate schedules for comparison only (not executable policy).
-CANDIDATE_VCAP_SCHEDULES = {
+_old5 = {
     "conservative_400": ("80", "80", "80", "80", "80"),
     "doubling_900": ("60", "120", "180", "240", "300"),
     "proposed_920": ("80", "120", "160", "240", "320"),
     "aggressive_1200": ("120", "180", "240", "300", "360"),
 }
+CANDIDATE_VCAP_SCHEDULES = {
+    "per_shard_approved_1200": tuple(str(g) for _s in VCAP_SHARD_SLOT_IDS for _t, g in VCAP_LADDER_LEVELS),
+}
+# Backward-compatible alias for older name; now resolves to approved ladder.
+CANDIDATE_VCAP_SCHEDULES["per_shard_doubling_3720"] = CANDIDATE_VCAP_SCHEDULES["per_shard_approved_1200"]
+for _n, _vals in _old5.items():
+    CANDIDATE_VCAP_SCHEDULES[_n] = tuple(_vals[lvl-1] for _slot in VCAP_SHARD_SLOT_IDS for lvl in range(1, len(VCAP_LADDER_LEVELS)+1))
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,7 +131,10 @@ class RecoveryPolicy:
 
 
 def default_steps(initial: Decimal | None = None) -> tuple[RecoveryStep, ...]:
-    """Approved thresholds; DCA amounts scale with the configurable initial entry."""
+    """Approved thresholds; DCA amounts scale with configurable initial entry.
+    VCAP: 4 configured shard slots, max 2 simultaneously active, each active shard
+    independently follows the same doubling ladder (per-shard allocations).
+    """
     initial = initial if initial is not None else INITIAL_ENTRY_NOTIONAL
     descriptions = ("first DCA patch (1x)", "second DCA patch (2x)",
                     "third DCA patch (4x)", "fourth DCA patch (8x)")
@@ -129,18 +142,13 @@ def default_steps(initial: Decimal | None = None) -> tuple[RecoveryStep, ...]:
         RecoveryStep("DCA_%d" % (i + 1), "DCA", threshold, initial * multiplier,
                      descriptions[i])
         for i, (threshold, multiplier) in enumerate(zip(DCA_THRESHOLDS, DCA_MULTIPLIERS)))
-    vcap = tuple(
-        RecoveryStep(step_id, stage, threshold, amount, description)
-        for step_id, stage, threshold, amount, description in zip(
-            VCAP_STEP_IDS,
-            ("VCAP", "FAT1", "SKINNY", "SKINNY", "FAT2"),
-            VCAP_THRESHOLDS,
-            APPROVED_VCAP_GROSS,
-            ("VCAP entry / FAT 1 start", "FAT 1 next threshold", "SKINNY stage start",
-             "SKINNY stage end / FAT 2 start", "FAT 2 stage"),
-        )
-    )
-    return dca + vcap
+    vcap: list[RecoveryStep] = []
+    for slot in VCAP_SHARD_SLOT_IDS:
+        for lvl, (threshold, gross) in enumerate(VCAP_LADDER_LEVELS, start=1):
+            vcap.append(RecoveryStep(
+                f"{slot}_L{lvl}", "VCAP", threshold, gross,
+                f"{slot} level {lvl} at {threshold*100:.2f}%: ${gross} per shard"))
+    return dca + tuple(vcap)
 
 
 def pool_for_stage(stage: str) -> str:
@@ -151,8 +159,9 @@ def pool_for_stage(stage: str) -> str:
 def combined_exposure_ceiling(policy: RecoveryPolicy) -> dict:
     """Derive the per-asset authorization ceiling from approved amounts only.
 
-    The approved ladder is $30 initial + $450 DCA + $1,200 VCAP = $1,680 gross,
-    plus the configured 0.40% buy fee = $1,686.72 fee-inclusive ceiling.
+    Authoritative DCA is $30+$60+$120+$240=$450. VCAP is per-shard doubling ladder
+    (4 configured slots, max 2 simultaneously active). Hard governor ceiling remains
+    MAX_ASSET_GROSS_NOTIONAL (fail-closed) and may block deeper ladder stages.
     """
     dca_gross = sum((step.gross_notional for step in policy.steps
                      if step.stage == "DCA" and step.gross_notional), ZERO)
@@ -255,22 +264,107 @@ def plan(position: dict, lots: list[dict], shards: list[dict], steps: list[dict]
         return RecoveryBlock(asset, "outer boundary reached", "MANUAL_REVIEW")
 
     completed = _completed(steps)
-    active_shards = sum(1 for shard in shards
-                        if str(shard.get("asset_id")) == asset
-                        and str(shard.get("status", "")).upper() in {"RESERVED", "SUBMITTED", "FILLED", "ACTIVE"})
+    # DCA: linear sequence
+    dca_steps = [s for s in policy.steps if s.stage == "DCA"]
+    vcap_steps = [s for s in policy.steps if s.stage == "VCAP"]
     next_step = None
-    for step in policy.steps:
+
+    # Find next DCA step
+    for step in dca_steps:
         if step.step_id in completed:
             continue
         if dd <= step.threshold:
             next_step = step
             break
+
+    # VCAP: per-shard independent doubling ladder. 4 configured slots, max 2 simultaneously active.
+    if next_step is None and vcap_steps:
+        slot_ids = []
+        for s in vcap_steps:
+            slot = s.step_id.rsplit("_L", 1)[0]
+            if slot not in slot_ids:
+                slot_ids.append(slot)
+        # Build per-slot state from steps/shards
+        slot_state = {}
+        for slot in slot_ids:
+            slot_steps = [s for s in vcap_steps if s.step_id.startswith(slot + "_L")]
+            slot_steps.sort(key=lambda x: int(x.step_id.rsplit("_L", 1)[1]))
+            completed_levels = [s for s in slot_steps if s.step_id in completed]
+            # active if any non-terminal in-flight/reserved/submitted/filled/active? or has completed levels and not fully resolved
+            in_flight = any(str(sh.get("step_id")) == s.step_id and str(sh.get("status","")).upper() in {"RESERVED","SUBMITTED","FILLED","ACTIVE"}
+                            for s in slot_steps for sh in shards if str(sh.get("asset_id")) == asset)
+            has_completed = len(completed_levels) > 0
+            all_done = len(completed_levels) == len(slot_steps)
+            # slot is active if it has any in-flight or has completed levels but not all resolved/recycled terminal
+            terminal_all = all_done and not in_flight
+            is_active = (in_flight or (has_completed and not terminal_all))
+            next_level = None
+            for s in slot_steps:
+                if s.step_id in completed:
+                    continue
+                # skip in-flight level - cannot propose next until current resolves
+                if any(str(sh.get("step_id")) == s.step_id and str(sh.get("status","")).upper() in {"RESERVED","SUBMITTED","FILLED","ACTIVE"}
+                       for sh in shards if str(sh.get("asset_id")) == asset):
+                    next_level = None
+                    break
+                next_level = s
+                break
+            slot_state[slot] = {"steps": slot_steps, "completed": len(completed_levels), "in_flight": in_flight,
+                                "active": is_active, "terminal_all": terminal_all, "next_level": next_level}
+        active_count = sum(1 for st in slot_state.values() if st["active"])
+        # Candidates: active slots can progress; waiting slots can activate at L1 if capacity
+        candidates = []
+        blocked_by_slot_limit = False
+        for slot, st in slot_state.items():
+            nl = st["next_level"]
+            if nl is None:
+                continue
+            if dd > nl.threshold:
+                continue
+            if st["active"]:
+                candidates.append((nl, slot, st))
+            else:
+                if st["completed"] == 0 and nl.step_id.endswith("_L1"):
+                    if active_count < policy.max_active_shards:
+                        candidates.append((nl, slot, st))
+                    else:
+                        blocked_by_slot_limit = True
+        # Pick most severe eligible (deepest drawdown threshold = most negative) then slot order, then level
+        if candidates:
+            candidates.sort(key=lambda x: (x[0].threshold, slot_ids.index(x[1]), int(x[0].step_id.rsplit("_L",1)[1])))
+            next_step = candidates[0][0]
+        elif blocked_by_slot_limit and next_step is None:
+            return RecoveryBlock(asset, "per-asset active shard limit reached", "BLOCKED")
+
     if next_step is None:
         return RecoveryBlock(asset, "no eligible threshold reached", "NONE")
     if not next_step.amount_approved:
         return RecoveryBlock(asset, "step gross amount not Architect-approved", "POLICY_INCOMPLETE")
-    if next_step.stage != "DCA" and active_shards >= policy.max_active_shards:
-        return RecoveryBlock(asset, "per-asset active shard limit reached", "BLOCKED")
+    if next_step.stage == "VCAP":
+        # Recompute active shard slot count for enforcement
+        active_slots = 0
+        slot_ids = []
+        for s in vcap_steps:
+            slot = s.step_id.rsplit("_L", 1)[0]
+            if slot not in slot_ids:
+                slot_ids.append(slot)
+        for slot in slot_ids:
+            slot_steps = [s for s in vcap_steps if s.step_id.startswith(slot + "_L")]
+            in_flight = any(str(sh.get("step_id")) == s.step_id and str(sh.get("status","")).upper() in {"RESERVED","SUBMITTED","FILLED","ACTIVE"}
+                            for s in slot_steps for sh in shards if str(sh.get("asset_id")) == asset)
+            has_completed = any(s.step_id in completed for s in slot_steps)
+            all_done = all(s.step_id in completed for s in slot_steps)
+            if in_flight or (has_completed and not all_done):
+                active_slots += 1
+        # activating a waiting slot?
+        next_slot = next_step.step_id.rsplit("_L", 1)[0]
+        next_slot_steps = [s for s in vcap_steps if s.step_id.startswith(next_slot + "_L")]
+        next_slot_in_flight = any(str(sh.get("step_id")) == s.step_id and str(sh.get("status","")).upper() in {"RESERVED","SUBMITTED","FILLED","ACTIVE"}
+                                  for s in next_slot_steps for sh in shards if str(sh.get("asset_id")) == asset)
+        next_slot_has_completed = any(s.step_id in completed for s in next_slot_steps)
+        next_slot_active = next_slot_in_flight or (next_slot_has_completed and not all(s.step_id in completed for s in next_slot_steps))
+        if (not next_slot_active) and active_slots >= policy.max_active_shards:
+            return RecoveryBlock(asset, "per-asset active shard limit reached", "BLOCKED")
     if asset_exposure + next_step.gross_notional > MAX_ASSET_GROSS_NOTIONAL:
         return RecoveryBlock(asset, "per-asset gross exposure ceiling reached", "BLOCKED")
     available = recovery_available
@@ -281,7 +375,7 @@ def plan(position: dict, lots: list[dict], shards: list[dict], steps: list[dict]
     if not economics_improves(lots, current_price, next_step.gross_notional):
         return RecoveryBlock(asset, "patch does not improve fee-adjusted recovery economics", "REJECTED_ECONOMICS")
 
-    hybrid = next_step.stage in {"VCAP", "FAT1", "SKINNY", "FAT2"} and any(
+    hybrid = next_step.stage == "VCAP" and any(
         Decimal(str(lot.get("realized_pnl_quote") or 0)) > ZERO
         and str(lot.get("status", "")).upper() in {"RESOLVED", "RECYCLED"}
         for lot in lots)
@@ -329,16 +423,63 @@ class RecoveryEngine:
     async def execute_authorized(self, *, position: dict, candidate, proposal,
                                  authorization, timeout_seconds: float = 60) -> dict:
         from .order_builder import build_buy_market_order
+        from .execution import ExecutionUncertain
         price = Decimal(str(getattr(candidate, "last_price", 0)))
+        dispatch_key = f"dispatch:{authorization.authorization_id}:{proposal.step_id}"
+        dispatch = self.governor.record_recovery_submission_intent(
+            idempotency_key=dispatch_key,
+            position_id=position["position_id"],
+            asset_id=str(position.get("asset_id") or ""),
+            strategy=proposal.stage,
+            stage_id=proposal.step_id,
+            gross_notional=authorization.gross_notional,
+            fee_reserve=authorization.fee_reserve,
+            pool_id=authorization.pool.value,
+            reservation_id=authorization.authorization_id,
+            shard_id=f"{position['position_id']}:{proposal.step_id}" if proposal.stage != "DCA" else None,
+            level_id=proposal.step_id.rsplit("_L", 1)[1] if "_L" in proposal.step_id else None,
+            threshold=str(proposal.drawdown),
+            reference_price=str(position.get("reference_price") or ""),
+            drawdown=str(proposal.drawdown),
+            reason="submission_intent",
+        )
+        # Idempotent: if already submitted/filled/completed, do not resubmit.
+        if str(dispatch.get("state")) in {"SUBMITTED", "PARTIALLY_FILLED", "FILLED", "COMPLETED"}:
+            self._record({"asset": position.get("asset_id"), "decision": "IDEMPOTENT_SKIP",
+                          "step_id": proposal.step_id, "dispatch_state": dispatch.get("state")})
+            return {"ok": True, "proposal": proposal, "authorization": authorization,
+                    "result": None, "entry": {"decision": "IDEMPOTENT_SKIP", "dispatch": dispatch}}
+        if str(dispatch.get("state")) == "SUBMITTING" and not dispatch.get("_newly_created"):
+            # Crash after intent or uncertain submit - never blindly resubmit.
+            self.governor.transition_recovery_dispatch(dispatch["dispatch_id"], to_state="UNCERTAIN",
+                                                       reason="existing_submission_intent_requires_reconciliation")
+            from .execution import ExecutionUncertain
+            raise ExecutionUncertain("recovery dispatch has unresolved submission intent; reconcile before retry")
         draft = build_buy_market_order(
             candidate, gross_quote_budget=authorization.gross_notional,
             max_slippage_fraction=self.max_slippage_fraction,
             strategy_origin=str(position.get("strategy_origin", "TOP_GAINER")))
-        result = await self.execution.submit_authorized_buy(
-            self.governor, authorization, draft.request_body,
-            timeout_seconds=timeout_seconds,
-            shard_id=proposal.step_id if proposal.stage != "DCA" else None)
-        if proposal.stage != "DCA":
+        try:
+            result = await self.execution.submit_authorized_buy(
+                self.governor, authorization, draft.request_body,
+                timeout_seconds=timeout_seconds,
+                shard_id=proposal.step_id if proposal.stage != "DCA" else None)
+        except ExecutionUncertain as exc:
+            self.governor.transition_recovery_dispatch(dispatch["dispatch_id"], to_state="UNCERTAIN",
+                                                       reason="execution_uncertain", metadata={"error": str(exc)[:300]})
+            raise
+        except Exception as exc:
+            self.governor.transition_recovery_dispatch(dispatch["dispatch_id"], to_state="REJECTED",
+                                                       reason="execution_error", metadata={"error": type(exc).__name__})
+            raise
+        state = "FILLED" if str(getattr(result, "status", "")).upper() == "FILLED" else "SUBMITTED"
+        self.governor.transition_recovery_dispatch(dispatch["dispatch_id"], to_state=state,
+                                                   reason="execution_result",
+                                                   order_id=getattr(result, "order_id", None),
+                                                   exchange_order_ref=getattr(result, "order_id", None),
+                                                   reservation_id=authorization.authorization_id,
+                                                   metadata={"status": getattr(result, "status", None)})
+        if proposal.stage != "DCA" and str(getattr(result, "status", "")).upper() == "FILLED":
             shard_id = f"{position['position_id']}:{proposal.step_id}"
             try:
                 self.governor.activate_vcap_shard(shard_id)

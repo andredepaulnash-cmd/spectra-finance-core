@@ -7,7 +7,8 @@ import json
 import logging
 import os
 import signal
-from dataclasses import asdict
+import time
+from dataclasses import asdict, is_dataclass
 
 from .shutdown import is_shutdown_requested, request_shutdown, reset_shutdown
 from decimal import Decimal
@@ -17,16 +18,19 @@ from .config import Alpha2Config
 from .execution import HummingbotPaperExecutionClient
 from .historical_quarantine import HistoricalReconciliationQuarantine
 from .governor import CapitalGovernor
+from .kraken_ws import KrakenPublicWS
 from .market_data import HummingbotPaperDataClient, ResearchScanner
-from .supervisor import PortfolioSupervisor
 from .recovery import RecoveryEngine
+from .supervisor import PortfolioSupervisor
 
 
 logging.basicConfig(
-    level=os.getenv("SPECTRA_LOG_LEVEL","INFO").upper(),
+    level=os.getenv("SPECTRA_LOG_LEVEL","WARNING").upper(),
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
 LOGGER=logging.getLogger("spectra_alpha2")
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 # Ephemeral in-container status file (not a volume or ledger write). It lets the
 # separate `status` process report the last live cycle's stage health.
 CYCLE_STATUS_PATH = "/tmp/spectra_alpha2_cycle_status.json"
@@ -35,8 +39,9 @@ CYCLE_STATUS_PATH = "/tmp/spectra_alpha2_cycle_status.json"
 def _write_cycle_status(report) -> None:
     try:
         temp = CYCLE_STATUS_PATH + ".tmp"
+        payload = asdict(report) if is_dataclass(report) else (report if isinstance(report, dict) else {"report": str(report)})
         with open(temp, "w", encoding="utf-8") as handle:
-            json.dump(asdict(report), handle, default=str)
+            json.dump(payload, handle, default=str)
         os.replace(temp, CYCLE_STATUS_PATH)
     except OSError:
         pass
@@ -47,9 +52,112 @@ def _read_cycle_status() -> dict:
         with open(CYCLE_STATUS_PATH, encoding="utf-8") as handle:
             payload = json.load(handle)
         return payload if isinstance(payload, dict) else {}
-    except (OSError, json.JSONDecodeError):
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
         return {}
 
+
+logging.getLogger("spectra-alpha2").setLevel(logging.WARNING)
+
+
+async def _run_once() -> int:
+    config,governor,data_client,execution,supervisor=build_runtime()
+    try:
+        report=await supervisor.run_once()
+        _write_cycle_status(report)
+        print(json.dumps(asdict(report),indent=2,default=str))
+        print(json.dumps(governor.snapshot(),indent=2,default=str))
+        return 0
+    finally:
+        await execution.close()
+        await data_client.close()
+
+
+async def _run_forever() -> int:
+    config,governor,data_client,execution,supervisor=build_runtime()
+    enabled = os.getenv("SPECTRA_AUTONOMOUS_LOOP_ENABLED", "true").strip().lower()
+    if enabled not in {"true", "false"}:
+        raise RuntimeError("SPECTRA_AUTONOMOUS_LOOP_ENABLED must be true or false")
+    LOGGER.info(
+        "Spectra Finance Alpha 2.0 paper loop starting; max_positions=%s autonomous=%s",
+        config.target_positions,
+        enabled == "true",
+    )
+
+    shutdown_event = asyncio.Event()
+    ws = KrakenPublicWS()
+
+    def _on_ws_tick(snap):
+        try:
+            data_client.apply_live_ticker(snap.pair, snap.price, snap.bid, snap.ask, snap.timestamp)
+        except Exception:
+            pass
+
+    ws.add_listener(_on_ws_tick)
+
+    async def _ws_subscription_loop():
+        while not shutdown_event.is_set() and not is_shutdown_requested():
+            try:
+                positions = governor.list_positions()
+                pairs = sorted({p["asset_id"] for p in positions} | {p.get("asset_id") for p in governor.list_pending_authorizations() if p.get("asset_id")})
+                if pairs:
+                    await ws.set_subscriptions(pairs)
+                else:
+                    await ws.ensure_started()
+            except Exception:
+                LOGGER.debug("ws subscription refresh failed", exc_info=True)
+            try:
+                await asyncio.wait_for(shutdown_event.wait(), timeout=15)
+            except asyncio.TimeoutError:
+                pass
+
+    async def _exit_monitor_loop():
+        # Frequent exit/reservation monitor independent of full discovery cycle.
+        while not shutdown_event.is_set() and not is_shutdown_requested():
+            try:
+                await supervisor.run_exit_monitor_once()
+            except Exception:
+                LOGGER.debug("exit monitor tick failed", exc_info=True)
+            try:
+                await asyncio.wait_for(shutdown_event.wait(), timeout=5)
+            except asyncio.TimeoutError:
+                pass
+
+    def _request_shutdown(signum, frame):
+        if is_shutdown_requested():
+            LOGGER.warning("shutdown already requested; ignoring repeated signal %s", signum)
+            return
+        request_shutdown()
+        LOGGER.warning("shutdown signal received (%s); stopping after current cycle", signum)
+        try:
+            loop = asyncio.get_event_loop()
+            loop.call_soon_threadsafe(shutdown_event.set)
+        except RuntimeError:
+            pass
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, _request_shutdown)
+
+    if enabled == "false":
+        LOGGER.info("Spectra Finance Alpha 2.0 autonomous loop disabled; waiting for shutdown")
+        await shutdown_event.wait()
+        LOGGER.warning("shutdown complete")
+        return 0
+
+    scan_interval = max(1, int(getattr(config, "scan_interval_seconds", 60) or 60))
+    while not shutdown_event.is_set() and not is_shutdown_requested():
+        try:
+            report = await supervisor.run_once()
+            _write_cycle_status(report)
+            print(json.dumps(asdict(report), indent=2, default=str))
+            print(json.dumps(governor.snapshot(), indent=2, default=str))
+        except Exception:
+            LOGGER.exception("paper loop cycle failed")
+        try:
+            await asyncio.wait_for(shutdown_event.wait(), timeout=scan_interval)
+        except asyncio.TimeoutError:
+            pass
+    LOGGER.warning("shutdown complete")
+    return 0
 
 
 def build_runtime():
@@ -82,6 +190,7 @@ def build_runtime():
         governor, execution, policy=config.recovery_policy,
         max_slippage_fraction=config.max_slippage_fraction,
     )
+    recovery_dispatch_enabled = str(os.getenv("SPECTRA_RECOVERY_DISPATCH_ENABLED", "true")).strip().lower() != "false"
     supervisor=PortfolioSupervisor(
         governor,scanner,CondorAnalyzer(),execution,
         target_positions=config.target_positions,
@@ -92,85 +201,9 @@ def build_runtime():
         admission_pause_reason=config.admission_pause_reason,
         reconcile_timeout_seconds=config.reconcile_timeout_seconds,
         recovery_engine=recovery_engine,
+        recovery_dispatch_enabled=recovery_dispatch_enabled,
     )
     return config,governor,data_client,execution,supervisor
-
-
-async def _run_once() -> int:
-    config,governor,data_client,execution,supervisor=build_runtime()
-    try:
-        report=await supervisor.run_once()
-        print(json.dumps(asdict(report),indent=2,default=str))
-        print(json.dumps(governor.snapshot(),indent=2,default=str))
-        return 0
-    finally:
-        await execution.close()
-        await data_client.close()
-
-
-async def _run_forever() -> int:
-    config,governor,data_client,execution,supervisor=build_runtime()
-    enabled = os.getenv("SPECTRA_AUTONOMOUS_LOOP_ENABLED", "true").strip().lower()
-    if enabled not in {"true", "false"}:
-        raise RuntimeError("SPECTRA_AUTONOMOUS_LOOP_ENABLED must be true or false")
-    LOGGER.info(
-        "Spectra Finance Alpha 2.0 paper loop starting; max_positions=%s autonomous=%s",
-        config.target_positions,
-        enabled == "true",
-    )
-
-    shutdown_event = asyncio.Event()
-
-    def _request_shutdown(signum, frame):
-        if is_shutdown_requested():
-            LOGGER.warning("shutdown already requested; ignoring repeated signal %s", signum)
-            return
-        request_shutdown()
-        LOGGER.info("shutdown signal received (%s); stopping after current cycle", signum)
-        try:
-            loop = asyncio.get_event_loop()
-            loop.call_soon_threadsafe(shutdown_event.set)
-        except RuntimeError:
-            pass
-
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        try:
-            signal.signal(sig, _request_shutdown)
-        except (OSError, ValueError):
-            pass
-
-    try:
-        while not shutdown_event.is_set() and not is_shutdown_requested():
-            if enabled == "true":
-                try:
-                    report=await supervisor.run_once()
-                    LOGGER.info("portfolio cycle: %s",json.dumps(asdict(report),default=str))
-                    _write_cycle_status(report)
-                except Exception:
-                    # An uncertain order leaves its reservation in place. Reconciliation runs
-                    # again next cycle; the supervisor cannot admit beyond reserved capital.
-                    LOGGER.exception("paper cycle halted; no unverified order will be retried")
-            if shutdown_event.is_set():
-                break
-            try:
-                await asyncio.wait_for(
-                    shutdown_event.wait(),
-                    timeout=config.scan_interval_seconds,
-                )
-            except asyncio.TimeoutError:
-                pass
-    finally:
-        LOGGER.info("shutting down Spectra Finance Alpha 2.0 paper loop")
-        try:
-            await asyncio.wait_for(execution.close(), timeout=5)
-        except (asyncio.TimeoutError, Exception) as exc:
-            LOGGER.warning("execution client close timed out or failed: %s", type(exc).__name__)
-        try:
-            await asyncio.wait_for(data_client.close(), timeout=5)
-        except (asyncio.TimeoutError, Exception) as exc:
-            LOGGER.warning("data client close timed out or failed: %s", type(exc).__name__)
-        LOGGER.info("shutdown complete")
-    return 0
 
 
 async def _doctor() -> int:
@@ -247,6 +280,7 @@ def _status() -> int:
     print(json.dumps({
         "paper_only":True,
         "live_execution":False,
+        "execution_mode":str(os.getenv("SPECTRA_EXECUTION_MODE", "CONNECTED_PAPER_EXECUTION")).strip().upper(),
         "target_positions":config.target_positions,
         "admission_pause":{
             "paused":config.pause_new_admissions,
@@ -266,11 +300,34 @@ def _status() -> int:
 
 def main(argv=None) -> int:
     parser=argparse.ArgumentParser(prog="spectra-alpha2")
-    parser.add_argument("command",choices=("run","run-once","status","doctor"),nargs="?",default="run")
+    parser.add_argument("command",choices=("run","run-once","status","doctor","dispatch-status","authorize-dispatch","revoke-dispatch"),nargs="?",default="run")
+    parser.add_argument("--operator", default="")
+    parser.add_argument("--reason", default="")
+    parser.add_argument("--confirm-paper-only", action="store_true")
     args=parser.parse_args(argv)
     if args.command=="run": return asyncio.run(_run_forever())
     if args.command=="run-once": return asyncio.run(_run_once())
     if args.command=="doctor": return asyncio.run(_doctor())
+    if args.command=="dispatch-status":
+        from .dispatch_gate import load_dispatch_authorization
+        print(json.dumps(load_dispatch_authorization().as_dict(), indent=2))
+        return 0
+    if args.command=="authorize-dispatch":
+        from .dispatch_gate import write_dispatch_authorization
+        if not args.confirm_paper_only:
+            raise SystemExit("--confirm-paper-only is required")
+        if not args.operator.strip() or not args.reason.strip():
+            raise SystemExit("--operator and --reason are required")
+        st=write_dispatch_authorization(operator=args.operator.strip(), reason=args.reason.strip(), paper_only_ack=True)
+        print(json.dumps(st.as_dict(), indent=2))
+        return 0
+    if args.command=="revoke-dispatch":
+        from .dispatch_gate import revoke_dispatch_authorization
+        if not args.operator.strip() or not args.reason.strip():
+            raise SystemExit("--operator and --reason are required")
+        st=revoke_dispatch_authorization(operator=args.operator.strip(), reason=args.reason.strip())
+        print(json.dumps(st.as_dict(), indent=2))
+        return 0
     return _status()
 
 

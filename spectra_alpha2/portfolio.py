@@ -140,6 +140,23 @@ def build_rows(lots: list[dict], positions: dict[str, dict], reservations: dict[
         if uncertain and state not in {"reconciliation_exception"}:
             state = "uncertain"
 
+        # Canonical classification (authoritative for API/dashboard counts).
+        if exception:
+            classification = "UNKNOWN_PROTECTED"
+        elif held > 0 and filled > 0 and status != "RESERVED":
+            if reserved_exit > 0:
+                classification = "PENDING_EXIT"
+            elif state == "uncertain":
+                classification = "UNKNOWN_PROTECTED"
+            else:
+                classification = "CONFIRMED_OPEN_HOLDING"
+        elif filled > 0 and held <= 0 and status not in {"RESERVED"}:
+            classification = "CLOSED"
+        elif status == "RESERVED" or filled <= 0:
+            classification = "RESERVED"
+        else:
+            classification = "UNKNOWN_PROTECTED"
+
         market_value = held * price if (fresh or stale) and price is not None else None
         net_pnl = market_value - basis if market_value is not None else None
         gross_pnl = (market_value - gross_buy) if market_value is not None else None
@@ -156,9 +173,12 @@ def build_rows(lots: list[dict], positions: dict[str, dict], reservations: dict[
             "strategy_origin": str(position.get("strategy_origin") or "—"),
             "position_status": status,
             "state": state,
+            "classification": classification,
             "manual_review": manual_review,
             "manual_review_reason": position.get("manual_review_reason"),
             "quantity": fmt(held, 10),
+            "filled_quantity": fmt(filled, 10),
+            "remaining_quantity": fmt(held, 10),
             "average_entry": fmt(avg_entry, 10),
             "fee_inclusive_entry": fmt(fee_inclusive_entry, 10),
             "market_price": fmt(price, 10) if price is not None else "—",
@@ -170,6 +190,7 @@ def build_rows(lots: list[dict], positions: dict[str, dict], reservations: dict[
             "reserved_exit_quantity": fmt(reserved_exit, 10),
             "gross_sell_proceeds": fmt(gross_sell, 8),
             "sell_fee": fmt(sell_fee, 8),
+            "confirmed_exit_fee": fmt(sell_fee, 8) if sell_fee > 0 else "—",
             "realized_pnl": fmt(realized, 8),
             "market_value": fmt(market_value, 8),
             "unrealized_net": fmt(net_pnl, 8),

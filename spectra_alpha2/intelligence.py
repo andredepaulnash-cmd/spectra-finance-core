@@ -91,6 +91,8 @@ FAILURE_TAXONOMY = {
     "timeout": ("timeout", True, 30),
     "context_overflow": ("context", True, 0),
     "no_choices": ("response", False, 15),
+    "empty_content": ("response", True, 10),
+    "tool_call_only": ("response", True, 10),
     "provider_error": ("provider", True, 15),
 }
 
@@ -109,6 +111,8 @@ DETAIL = {
     "unsupported_capability": "The model lacks a capability required by this task.",
     "malformed_request": "OpenRouter rejected the request format.",
     "no_choices": "OpenRouter returned no completion choices.",
+    "empty_content": "The model returned no usable text. Another approved free model was tried.",
+    "tool_call_only": "The model returned only a tool call with no text; application capabilities handled the request.",
     "provider_error": "OpenRouter returned an unexpected error.",
     "all_models_failed": "All approved free models failed. Intelligence is unavailable; no paid fallback was used.",
 }
@@ -543,6 +547,15 @@ class IntelligenceOrchestrator:
                     model.rate_remaining_requests = result["rate_limits"].get("remaining_requests")
                 trace["attempts"].append({"model": model.id, "error": error,
                                           "latency_seconds": round(latency, 3), "usage": usage})
+                content = str(result.get("content") or "").strip()
+                tool_calls = result.get("tool_calls") or []
+                if error is None and not content:
+                    # An empty completion is a failure, never a success with a
+                    # placeholder reply. A tool-call-only completion is recorded
+                    # as such; application capabilities, not the model, handle it.
+                    error = "tool_call_only" if tool_calls else "empty_content"
+                    trace["attempts"][-1].update(
+                        {"error": error, "empty_content": True, "tool_calls": len(tool_calls)})
                 if error is None:
                     self.metrics.record(model.id, task, ok=True, error=None,
                                         latency=latency, usage=usage)
@@ -551,8 +564,7 @@ class IntelligenceOrchestrator:
                     trace["why"].append(f"completed successfully on {model.id}")
                     trace["usage"] = usage
                     self._set_trace(trace)
-                    return {"reply": result.get("content") or "Model returned no content.",
-                            "trace": trace, "ok": True}
+                    return {"reply": content, "trace": trace, "ok": True}
                 category, retryable, cooldown = FAILURE_TAXONOMY.get(error, ("provider", True, 15))
                 self.metrics.record(model.id, task, ok=False, error=error,
                                     latency=latency, usage=usage)

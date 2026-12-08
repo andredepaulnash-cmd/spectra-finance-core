@@ -139,8 +139,11 @@ def _issue_executor_dispatch_receipt(
             if base_amount * maximum_execution_price > amount:
                 raise ValueError("MARKET BUY base quantity at its signed price ceiling exceeds the authorized quote amount")
         else:
-            if request_body["order_type"] != "LIMIT" or request_body.get("price") is None:
-                raise ValueError("Alpha 2.0 exits must use authorized LIMIT SELL orders")
+            # All strategy exits are MARKET SELLs. The signed quote amount and
+            # Governor minimum fill price bound the authorization; no resting
+            # limit price is sent to the connector.
+            if request_body["order_type"] != "MARKET" or request_body.get("price") is not None:
+                raise ValueError("Alpha 2.0 exits must use MARKET SELL orders without a limit price")
         scope = {
             key: request_body.get(key)
             for key in ("account_name","connector_name","trading_pair","trade_type","amount","order_type","price","position_action")
@@ -148,10 +151,15 @@ def _issue_executor_dispatch_receipt(
         config_hash = canonical_sha256(scope)
     elif operation == "cancel_order":
         parts = path.strip("/").split("/")
-        if method != "POST" or len(parts) != 6 or parts[0] != "trading" or parts[3] != "orders" or parts[5] != "cancel":
+        # Paper client order IDs use the form "sell://PAIR/<uuid>" and therefore
+        # contain literal slashes after ASGI path decoding. Keep the exact ID
+        # (joined back) in the signed scope rather than truncating it.
+        if (method != "POST" or len(parts) < 6 or parts[0] != "trading"
+                or parts[3] != "orders" or parts[-1] != "cancel"):
             raise ValueError("cancel receipt must target an exact paper order cancel path")
-        resolved_account, resolved_connector, client_order_id = parts[1], parts[2], parts[4]
-        if resolved_connector != connector or not client_order_id:
+        resolved_account, resolved_connector = parts[1], parts[2]
+        client_order_id = "/".join(parts[4:-1])
+        if resolved_account != "master_account" or resolved_connector != connector or not client_order_id:
             raise ValueError("only Kraken paper orders may be cancelled")
         if request_body:
             raise ValueError("cancel order body must be empty")
