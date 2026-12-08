@@ -1411,8 +1411,8 @@ function renderStatus(data){
  setClass('execModePill', 'pill ' + (execMode==='CONNECTED_PAPER_EXECUTION'?'good':(execMode==='CONNECTED_READ_ONLY'?'warn':'bad')));
  setText('heroExecMode', 'EXECUTION MODE: ' + execMode);
  setClass('heroExecMode', 'pill ' + (execMode==='CONNECTED_PAPER_EXECUTION'?'good':(execMode==='CONNECTED_READ_ONLY'?'warn':'bad')));
- const gate = d.dispatch_gate || {};
- const held = d.dispatch_held !== false;
+ const gate = data.dispatch_gate || {};
+ const held = data.dispatch_held !== false;
  setText('heroDispatchGate', held ? 'DISPATCH: HELD' : 'DISPATCH: AUTHORIZED');
  setClass('heroDispatchGate', 'pill ' + (held ? 'bad' : 'warn'));
  const gateReason = gate.reason ? (' — ' + gate.reason) : '';
